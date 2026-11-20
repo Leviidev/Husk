@@ -30,6 +30,8 @@ enum LibraryRoute: Hashable {
     /// would take the page that clears a game's one-shot autoplay.
     @Published var springboardPath: [LibraryRoute] = []
     @Published var libraryFilter: LibraryFilter = .all
+    /// Reset the Library's local search and category after an import.
+    @Published private(set) var libraryImportID = UUID()
     /// The platform chips on Home and in the Library: one choice, shared by both.
     @Published var platform: PlatformFilter = .all
     /// Downloads, as a sheet: Home's Downloads tile opens it.
@@ -81,6 +83,22 @@ enum LibraryRoute: Hashable {
 
     func showLibrary(_ filter: LibraryFilter) {
         libraryFilter = filter
+        tab = .library
+    }
+
+    /// An imported app must be visible even when the Library was left on a filtered or nested page.
+    func showLibraryAfterImport(appID: String? = nil) {
+        showDownloads = false
+        showImport = false
+        if SpringboardState.shared.surface == .play {
+            // Play opened from the Home Screen has its own window over the tabs.
+            if let appID { SpringboardState.push(.game(appID)) }
+            return
+        }
+        libraryImportID = UUID()
+        library = appID.map { [.game($0)] } ?? []
+        libraryFilter = .all
+        platform = .all
         tab = .library
     }
 
