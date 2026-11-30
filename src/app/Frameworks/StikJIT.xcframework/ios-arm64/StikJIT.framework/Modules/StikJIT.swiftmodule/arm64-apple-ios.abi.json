@@ -3448,70 +3448,84 @@
   },
   "ConstValues": [
     {
-      "filePath": "\/Users\/runner\/work\/StikJIT\/StikJIT\/Sources\/EndpointProbe.swift",
+      "filePath": "\/Users\/nabian\/Documents\/Codex\/2026-11-19\/https-github-com-leviidev-henge-https\/work\/StikJIT-32287268fa5824f9edce4cb359f5833ce0cf7b00\/Sources\/EndpointProbe.swift",
       "kind": "StringLiteral",
       "offset": 107,
       "length": 33,
       "value": "\"com.stik.StikJIT.endpoint-probe\""
     },
     {
-      "filePath": "\/Users\/runner\/work\/StikJIT\/StikJIT\/Sources\/EndpointProbe.swift",
+      "filePath": "\/Users\/nabian\/Documents\/Codex\/2026-11-19\/https-github-com-leviidev-henge-https\/work\/StikJIT-32287268fa5824f9edce4cb359f5833ce0cf7b00\/Sources\/EndpointProbe.swift",
       "kind": "BooleanLiteral",
       "offset": 1477,
       "length": 5,
       "value": "false"
     },
     {
-      "filePath": "\/Users\/runner\/work\/StikJIT\/StikJIT\/Sources\/ScriptRunner.swift",
+      "filePath": "\/Users\/nabian\/Documents\/Codex\/2026-11-19\/https-github-com-leviidev-henge-https\/work\/StikJIT-32287268fa5824f9edce4cb359f5833ce0cf7b00\/Sources\/ScriptRunner.swift",
       "kind": "IntegerLiteral",
       "offset": 150,
       "length": 5,
       "value": "16384"
     },
     {
-      "filePath": "\/Users\/runner\/work\/StikJIT\/StikJIT\/Sources\/ScriptRunner.swift",
+      "filePath": "\/Users\/nabian\/Documents\/Codex\/2026-11-19\/https-github-com-leviidev-henge-https\/work\/StikJIT-32287268fa5824f9edce4cb359f5833ce0cf7b00\/Sources\/ScriptRunner.swift",
       "kind": "IntegerLiteral",
       "offset": 202,
       "length": 2,
-      "value": "19"
+      "value": "16"
     },
     {
-      "filePath": "\/Users\/runner\/work\/StikJIT\/StikJIT\/Sources\/ScriptRunner.swift",
+      "filePath": "\/Users\/nabian\/Documents\/Codex\/2026-11-19\/https-github-com-leviidev-henge-https\/work\/StikJIT-32287268fa5824f9edce4cb359f5833ce0cf7b00\/Sources\/ScriptRunner.swift",
       "kind": "IntegerLiteral",
-      "offset": 247,
+      "offset": 251,
+      "length": 1,
+      "value": "2"
+    },
+    {
+      "filePath": "\/Users\/nabian\/Documents\/Codex\/2026-11-19\/https-github-com-leviidev-henge-https\/work\/StikJIT-32287268fa5824f9edce4cb359f5833ce0cf7b00\/Sources\/ScriptRunner.swift",
+      "kind": "IntegerLiteral",
+      "offset": 278,
+      "length": 1,
+      "value": "8"
+    },
+    {
+      "filePath": "\/Users\/nabian\/Documents\/Codex\/2026-11-19\/https-github-com-leviidev-henge-https\/work\/StikJIT-32287268fa5824f9edce4cb359f5833ce0cf7b00\/Sources\/ScriptRunner.swift",
+      "kind": "IntegerLiteral",
+      "offset": 322,
       "length": 3,
       "value": "128"
     },
     {
-      "filePath": "\/Users\/runner\/work\/StikJIT\/StikJIT\/Sources\/StikJIT.swift",
+      "filePath": "\/Users\/nabian\/Documents\/Codex\/2026-11-19\/https-github-com-leviidev-henge-https\/work\/StikJIT-32287268fa5824f9edce4cb359f5833ce0cf7b00\/Sources\/StikJIT.swift",
       "kind": "StringLiteral",
       "offset": 1452,
       "length": 10,
       "value": "\"10.7.0.1\""
     },
     {
-      "filePath": "\/Users\/runner\/work\/StikJIT\/StikJIT\/Sources\/StikJIT.swift",
+      "filePath": "\/Users\/nabian\/Documents\/Codex\/2026-11-19\/https-github-com-leviidev-henge-https\/work\/StikJIT-32287268fa5824f9edce4cb359f5833ce0cf7b00\/Sources\/StikJIT.swift",
       "kind": "IntegerLiteral",
       "offset": 1502,
       "length": 5,
       "value": "49152"
     },
     {
-      "filePath": "\/Users\/runner\/work\/StikJIT\/StikJIT\/Sources\/StikJIT.swift",
+      "filePath": "\/Users\/nabian\/Documents\/Codex\/2026-11-19\/https-github-com-leviidev-henge-https\/work\/StikJIT-32287268fa5824f9edce4cb359f5833ce0cf7b00\/Sources\/StikJIT.swift",
       "kind": "IntegerLiteral",
       "offset": 1563,
       "length": 1,
       "value": "5"
     },
     {
-      "filePath": "\/Users\/runner\/work\/StikJIT\/StikJIT\/Sources\/StikJIT.swift",
+      "filePath": "\/Users\/nabian\/Documents\/Codex\/2026-11-19\/https-github-com-leviidev-henge-https\/work\/StikJIT-32287268fa5824f9edce4cb359f5833ce0cf7b00\/Sources\/StikJIT.swift",
       "kind": "BooleanLiteral",
       "offset": 2198,
       "length": 5,
       "value": "false"
     },
     {
-      "filePath": "\/Users\/runner\/work\/StikJIT\/StikJIT\/Sources\/StikJIT.swift",
+      "filePath": "\/Users\/nabian\/Documents\/Codex\/2026-11-19\/https-github-com-leviidev-henge-https\/work\/StikJIT-32287268fa5824f9edce4cb359f5833ce0cf7b00\/Sources\/StikJIT.swift",
       "kind": "BooleanLiteral",
       "offset": 3067,
       "length": 5,
