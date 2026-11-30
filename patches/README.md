@@ -21,6 +21,22 @@ such builtin. Applied by `scripts/build_moltenvk_ios.sh`.
 
 Apache-2.0, same as the file it patches.
 
+## `stikjit-full-page-address.patch`
+
+Husk's own, against StikJIT at tag 1.9.0 (`Sources/ScriptRunner.swift`). StikJIT
+makes a region executable by having the debugger write a byte at the start of each
+16 KiB page, one `$M<address>,1:69` packet per page, and it wrote 9 hex digits of
+the address. At or above `0x1000000000` (64 GiB) the top digit is lost: the packets
+go to other addresses, the writes land in the app's own memory there, and the real
+pages are never made executable. On an iPhone 17 Pro with iOS 27.3 the kernel put
+the region at `0x7100000000` on most launches, so Husk crashed as soon as it tried
+its region. The patch writes all 16 digits. Applied by hand when the vendored
+XCFramework was built. The same report and fix were turned away upstream
+([StikDebug/StikJIT#6](https://github.com/StikDebug/StikJIT/issues/6),
+[#5](https://github.com/StikDebug/StikJIT/pull/5)).
+
+MPL-2.0, same as the file it patches.
+
 ## `qemu-10.0.12-utm.patch`, `pixman-0.38.0.patch`, `libslirp-v4.9.1.patch`
 
 Not ours. Taken verbatim from UTM's `patches/` directory
