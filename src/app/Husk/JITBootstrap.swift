@@ -117,6 +117,8 @@ enum JITBootstrap {
         if ok {
             prewarmed = true
             lastFailure = nil
+            // Before anything the game maps takes the room beside the region: its writable view needs it (husk-tl-xmem.c).
+            tl_xmem_reserve_view()
             detachIfDone()
         }
         else if mapJITWorks {
