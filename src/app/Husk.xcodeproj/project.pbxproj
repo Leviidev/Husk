@@ -175,6 +175,7 @@
 		C1A4C57DAA6BFD79AAE5FD88 /* JITBuiltIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43C233A62FB57030C0818489 /* JITBuiltIn.swift */; };
 		C561B0A164BC213A2A56D9C9 /* husk-tl-zip.c in Sources */ = {isa = PBXBuildFile; fileRef = 9E133BDBB6CB711003066815 /* husk-tl-zip.c */; };
 		C666EB700C36675464EFAA6E /* husk-tl-arm32.c in Sources */ = {isa = PBXBuildFile; fileRef = F0FB88A8BB28F564031425E1 /* husk-tl-arm32.c */; };
+		C961D26C522186306DA70E45 /* VectorDrawable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29AA76F746BEBB90E870867D /* VectorDrawable.swift */; };
 		CDA36696EE466B42197CA324 /* husk-tl-flutter-plugins.c in Sources */ = {isa = PBXBuildFile; fileRef = 2346959933B43E1D70ECDFC8 /* husk-tl-flutter-plugins.c */; };
 		CEA21B89D80905F908AEF47D /* husk-tl-bionic-str.c in Sources */ = {isa = PBXBuildFile; fileRef = 42C4CB582E3E0D917E2DBB4C /* husk-tl-bionic-str.c */; };
 		D0C1B402D90EE4224DB8422E /* husk-tl-sdl-apps.c in Sources */ = {isa = PBXBuildFile; fileRef = 2284FD76BFBDA116B1181F5F /* husk-tl-sdl-apps.c */; };
@@ -313,6 +314,7 @@
 		272578DB0CBA40E69B87093D /* husk-tl-a64.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "husk-tl-a64.h"; sourceTree = "<group>"; };
 		28152D0874B73915225FE8EA /* husk-tl-jni-input.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-jni-input.c"; sourceTree = "<group>"; };
 		28D3E1CEE343707BE986FA6E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		29AA76F746BEBB90E870867D /* VectorDrawable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VectorDrawable.swift; sourceTree = "<group>"; };
 		2A9382EA9FFB54E6B2BB52A3 /* icon-clearlight.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "icon-clearlight.png"; sourceTree = "<group>"; };
 		2C2AAB4C0C1CD9F4CC69E4E8 /* husk-tl-unity.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-unity.c"; sourceTree = "<group>"; };
 		2C3D6F74AFBE5CD222DE0553 /* ApkMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApkMetadata.swift; sourceTree = "<group>"; };
@@ -643,6 +645,7 @@
 				66DDBC0AF7BE5742AA867515 /* TLScreenView.swift */,
 				211CC4F06EC722E5972D7F3B /* TLUnityView.swift */,
 				4BD6ABD20471B2CACF60ABD4 /* TranslationLayer.swift */,
+				29AA76F746BEBB90E870867D /* VectorDrawable.swift */,
 				0F570EB6EAB321272B32955C /* VirtualPad.swift */,
 				4BD91E5537023860BD27A855 /* WebApp.swift */,
 				146A928FB0D632B3FC9E4328 /* WebAppViews.swift */,
@@ -1233,6 +1236,7 @@
 				206FBBD23AB53FE21214C71A /* TechnicalDetails.swift in Sources */,
 				3743DAF4A88A08B2946A4066 /* Theme.swift in Sources */,
 				1A97D1F8D5FAFEB3145D4AE5 /* TranslationLayer.swift in Sources */,
+				C961D26C522186306DA70E45 /* VectorDrawable.swift in Sources */,
 				D6E9F96BE6AF7C985488D030 /* VirtualPad.swift in Sources */,
 				8DBD7C748F519C3321EC0E98 /* WebApp.swift in Sources */,
 				86173612F0474C90016B0405 /* WebAppViews.swift in Sources */,
