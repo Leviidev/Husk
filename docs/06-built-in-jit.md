@@ -87,6 +87,19 @@ StikJIT with `forceScript` and stays attached while the script services trap
 requests. Husk polls `CS_DEBUGGED`, then claims its JIT region exactly as after
 a StikDebug attach, and detaches; that detach is what ends the helper's request.
 
+Since iOS 26 the device picks the port its RemotePairing service listens on at
+boot. Husk looks it up with Bonjour and passes it to the helper. On some devices
+that lookup never answers, and then the helper finds the port itself: the last one
+that worked, otherwise the ports open at the tunnel's address, each tried with
+StikJIT. The helper also keeps StikJIT's progress lines in
+`Library/StikJIT/progress.log` in its own container, since its NSLog lines reach the
+unified log with their text redacted.
+
+Should the region not execute, so that Husk's try on it faults, the script skips
+that call and Husk reports the failure and goes on, instead of the two waiting on
+each other for good. An exception on any other thread still ends with the debugger
+letting go of the process.
+
 ### Building
 
 ```
