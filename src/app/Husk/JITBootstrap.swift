@@ -383,8 +383,8 @@ enum JITBootstrap {
         // Accept either bundle layout: the build copies husk-jit.js to the bundle
         // root, but a folder-reference build phase would put it under Resources/.
         let candidates = [
-            Bundle.main.path(forResource: "husk-jit", ofType: "js"),
-            Bundle.main.path(forResource: "husk-jit", ofType: "js", inDirectory: "Resources"),
+            Bundle.huskResourcePath("husk-jit", ofType: "js"),
+            Bundle.huskResourcePath("husk-jit", ofType: "js", inDirectory: "Resources"),
         ]
         for case let path? in candidates {
             if let s = try? String(contentsOfFile: path, encoding: .utf8) { return s }
