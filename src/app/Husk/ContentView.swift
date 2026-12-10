@@ -350,9 +350,12 @@ struct ContentView: View {
                 withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { surfaceScale = 1 }
             }
         } else {
-            guard shownSurface != nil else { return }
+            guard let closing = shownSurface else { return }
             withAnimation(.easeIn(duration: 0.22)) { surfaceScale = launchScale }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                // Another icon opened while this one was shrinking: it owns the
+                // screen now, and must not be pulled away by this close.
+                guard shownSurface == closing else { return }
                 shownSurface = nil
                 surfaceScale = 1
             }
