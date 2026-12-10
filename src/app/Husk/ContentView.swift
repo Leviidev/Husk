@@ -48,6 +48,13 @@ struct ContentView: View {
     @State private var surfaceScale: CGFloat = 1
     @State private var launchScale: CGFloat = 0.16
     @State private var surfaceAnchor = UnitPoint.center
+    /// Counts openings, so a close that is still animating cannot clear a surface
+    /// that has been opened since -- the same screen twice is still two launches.
+    @State private var surfaceGeneration = 0
+    /// Whether Android's own pill is showing over a guest opened from the home
+    /// screen: it holds the keyboard, the console and the way out, so it is put
+    /// away by default and brought back with a pull down from the top edge.
+    @State private var guestChrome = false
 
     var body: some View {
         ZStack {
@@ -127,10 +134,18 @@ struct ContentView: View {
                 // indicator. With the home screen off, the tab UI keeps its own
                 // controls over the guest as it always had.
                 GuestScreenView(showLogs: $showLogs,
-                                chromeHidden: homeScreen,
+                                chromeHidden: homeScreen && !guestChrome,
                                 onBack: { showGuestScreen = false })
                     .opacity(showGuestScreen ? 1 : 0)
                     .allowsHitTesting(showGuestScreen)
+            }
+
+            // Android opened from the home screen wears no Husk chrome, which is
+            // also where its keyboard and rotation controls live. A pull down from
+            // the top edge brings the pill back for this visit, the way iOS reveals
+            // things over a full-screen app.
+            if homeScreen, showGuestScreen, !guestChrome, started, runner.isRunning {
+                GuestChromeSummon { withAnimation(.easeInOut(duration: 0.2)) { guestChrome = true } }
             }
 
             // The way home from inside an app: the swipe along the bottom edge
@@ -240,8 +255,16 @@ struct ContentView: View {
             }
         }
         // A page popped back to the top of its stack is the home screen's again.
-        .onChange(of: router.home) { path in
+        .onChange(of: router.springboardPath) { path in
             if homeScreen, path.isEmpty, springboard.surface == .library { springboard.surface = nil }
+        }
+        // A route pushed into the tab UI from outside Husk -- a husk:// game link,
+        // an APK shared in -- must not land behind a surface the home screen is
+        // showing: the destination steps aside for it.
+        .onChange(of: router.home) { path in
+            if homeScreen, !path.isEmpty, springboard.surface != nil, springboard.surface != .library {
+                springboard.surface = nil
+            }
         }
         // The home screen's screens grow out of their icons and shrink back.
         .onChange(of: springboard.surface) { transition(to: $0) }
@@ -290,12 +313,13 @@ struct ContentView: View {
     /// steps aside for any of those rather than covering them.
     private var springboardUp: Bool {
         homeScreen && springboard.surface == nil && !showGuestScreen
-            && router.home.isEmpty && router.library.isEmpty
+            && router.springboardPath.isEmpty && router.home.isEmpty && router.library.isEmpty
     }
 
     /// Whether an app, a game or one of the home screen's own screens is open.
     private var showingSomething: Bool {
-        showGuestScreen || springboard.surface != nil || !router.home.isEmpty || !router.library.isEmpty
+        showGuestScreen || springboard.surface != nil
+            || !router.springboardPath.isEmpty || !router.home.isEmpty || !router.library.isEmpty
     }
 
     /// What the home screen has opened: the Play client, Settings, or a game's
@@ -333,6 +357,7 @@ struct ContentView: View {
     /// ready belongs there, between this zoom and the game's first frame.
     private func transition(to surface: SpringboardState.Surface?) {
         if let surface {
+            surfaceGeneration += 1
             let bounds = ScreenBounds.current
             if let origin = springboard.launchOrigin, bounds.width > 0 {
                 surfaceAnchor = UnitPoint(x: min(max(origin.center.x / bounds.width, 0), 1),
@@ -350,12 +375,13 @@ struct ContentView: View {
                 withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { surfaceScale = 1 }
             }
         } else {
-            guard let closing = shownSurface else { return }
+            guard shownSurface != nil else { return }
+            let generation = surfaceGeneration
             withAnimation(.easeIn(duration: 0.22)) { surfaceScale = launchScale }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
                 // Another icon opened while this one was shrinking: it owns the
                 // screen now, and must not be pulled away by this close.
-                guard shownSurface == closing else { return }
+                guard surfaceGeneration == generation else { return }
                 shownSurface = nil
                 surfaceScale = 1
             }
@@ -371,9 +397,10 @@ struct ContentView: View {
         withAnimation(.snappy(duration: 0.22)) {
             if showGuestScreen {
                 showGuestScreen = false
+                guestChrome = false
             } else {
                 springboard.surface = nil
-                router.home = []
+                router.springboardPath = []
                 router.library = []
             }
         }

@@ -643,7 +643,7 @@ struct SpringboardLibrarySurface: View {
     @ObservedObject private var router = Router.shared
 
     var body: some View {
-        NavigationStack(path: $router.home) {
+        NavigationStack(path: $router.springboardPath) {
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .libraryDestinations()
@@ -686,6 +686,35 @@ struct HomeIndicatorSwipe: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .ignoresSafeArea(edges: .bottom)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A pull down from the top edge over a guest drawn without its chrome: it brings
+/// back the pill that holds the keyboard, the console and the way out.
+///
+/// The strip is the top 34 points, which is Android's own status bar; a downward
+/// drag there is not a gesture its apps use, and the system's own status bar is
+/// hidden app-wide, so nothing else wants it.
+struct GuestChromeSummon: View {
+    let reveal: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.clear
+                .frame(height: 34)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 12).onEnded { value in
+                        if value.translation.height > 24, abs(value.translation.width) < 90 {
+                            reveal()
+                        }
+                    }
+                )
+            Spacer(minLength: 0)
+        }
+        .ignoresSafeArea(edges: .top)
         .accessibilityHidden(true)
     }
 }
