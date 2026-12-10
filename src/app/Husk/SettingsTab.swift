@@ -945,6 +945,9 @@ struct AppearanceSettings: View {
     @State private var appIcon = HuskAppIcon.current
     @AppStorage(Theme.Appearance.key) private var appearance = Theme.Appearance.system
     @AppStorage(Holiday.key) private var holiday = true
+    /// Husk 3.5's home screen, which is what the app opens onto unless this is off.
+    @AppStorage(Springboard.key) private var homeScreen = true
+    @AppStorage(Springboard.WallpaperKind.key) private var wallpaper = Springboard.WallpaperKind.dusk
     @ObservedObject private var theme = AppTheme.shared
     @Environment(\.colorScheme) private var scheme
     @State private var custom: Color = AppTheme.shared.accentColor
@@ -968,6 +971,24 @@ struct AppearanceSettings: View {
                 Text("System follows the phone: light by day, dark by night. The guest's own "
                    + "screen stays dark either way — it is a picture of another phone. "
                    + "Holiday decorations appear from December to early January.")
+            }
+
+            Section {
+                Toggle("iOS Home Screen", isOn: $homeScreen)
+                    .onChange(of: homeScreen) { on in
+                        HuskLog.log("ui", "home screen: \(on ? "on" : "off")")
+                    }
+                if homeScreen {
+                    Picker("Wallpaper", selection: $wallpaper) {
+                        ForEach(Springboard.WallpaperKind.allCases) { Text($0.title).tag($0) }
+                    }
+                }
+            } header: {
+                Text("Home Screen")
+            } footer: {
+                Text("Husk opens onto a home screen of its own: every game and app as an icon, with a dock. "
+                   + "Turn this off to open onto the tabs instead. The tabs stay reachable either way, "
+                   + "from the Husk icon on the home screen.")
             }
 
             Section {
