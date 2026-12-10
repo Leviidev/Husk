@@ -135,7 +135,12 @@ struct ContentView: View {
                 // controls over the guest as it always had.
                 GuestScreenView(showLogs: $showLogs,
                                 chromeHidden: homeScreen && !guestChrome,
-                                onBack: { showGuestScreen = false })
+                                onBack: {
+                                    showGuestScreen = false
+                                    // Every way out restores the bare guest, so the
+                                    // next visit starts hidden again.
+                                    guestChrome = false
+                                })
                     .opacity(showGuestScreen ? 1 : 0)
                     .allowsHitTesting(showGuestScreen)
             }
@@ -259,12 +264,16 @@ struct ContentView: View {
             if homeScreen, path.isEmpty, springboard.surface == .library { springboard.surface = nil }
         }
         // A route pushed into the tab UI from outside Husk -- a husk:// game link,
-        // an APK shared in -- must not land behind a surface the home screen is
-        // showing: the destination steps aside for it.
+        // an APK shared in -- belongs to the home screen while the tab UI is not
+        // the thing on screen: it moves into the home screen's own stack, and
+        // whatever surface was covering the screen steps aside for it. Inside the
+        // Husk app (`.husk`) it stays the tab UI's, because that is the app the
+        // person is using and its own stack is what should move.
         .onChange(of: router.home) { path in
-            if homeScreen, !path.isEmpty, springboard.surface != nil, springboard.surface != .library {
-                springboard.surface = nil
-            }
+            guard homeScreen, !path.isEmpty, springboard.surface != .husk else { return }
+            router.springboardPath = path
+            router.home = []
+            springboard.surface = .library
         }
         // The home screen's screens grow out of their icons and shrink back.
         .onChange(of: springboard.surface) { transition(to: $0) }
