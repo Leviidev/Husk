@@ -48,9 +48,10 @@ enum Springboard {
         static let dockRadius: CGFloat = 32
         /// The gap under the dock's bar: the home indicator's own room.
         static var dockBottom: CGFloat { pad ? 20 : 25 }
-        /// The status bar's text sits 24 pt below the screen's top edge, which
-        /// puts the clock's own centre at 32.5 pt, as iOS draws it.
-        static let statusTop: CGFloat = 24
+        /// The status bar's text sits 22 pt below the screen's top edge, which
+        /// puts the clock's own ink at 26.3 pt -- where iOS draws it, measured
+        /// rather than guessed.
+        static let statusTop: CGFloat = 22
         static let statusBarHeight: CGFloat = 62
         /// The page dots' band, between the grid and the dock.
         static let dotsHeight: CGFloat = 26

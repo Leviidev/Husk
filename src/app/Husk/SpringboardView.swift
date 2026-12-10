@@ -341,27 +341,34 @@ private struct SpringboardPage: View {
 
     var body: some View {
         GeometryReader { geo in
-            let cell = (geo.size.width - 2 * Springboard.Metrics.margin) / CGFloat(columns)
+            let icon = Springboard.Metrics.icon
+            let margin = Springboard.Metrics.margin
+            // iOS puts the icons at the margins' own edges with equal gaps between
+            // them -- 30 and 28.7 points on a 402 point phone, so a 92.5 point
+            // pitch -- rather than in equal shares of the width, which would pull
+            // the first icon in to 40 points and drift every column after it.
+            let pitch = columns > 1 ? (geo.size.width - 2 * margin - icon) / CGFloat(columns - 1) : 0
+            // A name is centred under its icon and may reach into the gap beside
+            // it, which is why the label is wider than the icon it belongs to.
+            let label = max(icon, pitch - 6)
             VStack(spacing: 0) {
                 ForEach(Array(0 ..< rows), id: \.self) { row in
-                    HStack(spacing: 0) {
+                    ZStack(alignment: .topLeading) {
                         ForEach(Array(0 ..< columns), id: \.self) { column in
                             let index = row * columns + column
-                            Group {
-                                if index < entries.count {
-                                    SpringboardIconButton(entry: entries[index])
-                                } else {
-                                    Color.clear
-                                }
+                            if index < entries.count {
+                                SpringboardIconButton(entry: entries[index])
+                                    .frame(width: label)
+                                    .offset(x: CGFloat(column) * pitch - (label - icon) / 2)
                             }
-                            .frame(width: cell, height: Springboard.Metrics.rowHeight, alignment: .top)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .frame(height: Springboard.Metrics.rowHeight, alignment: .top)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, Springboard.Metrics.margin)
+            .padding(.horizontal, margin)
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         }
     }
