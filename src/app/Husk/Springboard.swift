@@ -235,19 +235,15 @@ extension SpringboardState {
         case .profile:
             router.showProfile = true
         case .android:
-            openAndroid()
-        }
-    }
-
-    /// Android itself: straight to its screen when it is running, and through
-    /// the same warning and boot screen as everywhere else when it is not.
-    static func openAndroid() {
-        let router = Router.shared
-        if router.androidStarted, AndroidHost.shared.isReady {
-            router.openGuest()
-        } else {
-            shared.pendingGuest = true
-            router.startAndroid()
+            if router.androidStarted, AndroidHost.shared.isReady {
+                // Running: straight to its screen, as an app.
+                router.openGuest()
+            } else {
+                // Its own page, which is where the runtime is downloaded, installed
+                // and started. An icon cannot boot a guest whose image is not
+                // there, and saying so is that page's job.
+                push(.androidSystem)
+            }
         }
     }
 
@@ -264,24 +260,39 @@ extension SpringboardState {
                 // Android is up but busy: its page says so, and offers the launch.
                 push(.android(package))
             } else {
-                // What is missing is Android itself, not the app: ask for it the way
-                // its own icon does, and open the app as soon as there is one to
-                // open into. This is the one path where a tap cannot be a launch --
-                // the guest has to boot first, and that is minutes, not seconds.
+                // What is missing is Android itself, not the app. `pendingAndroidLaunch`
+                // is what ContentView answers once the guest is ready; with the runtime
+                // installed that starts now, and without it Android's page is where it
+                // gets downloaded.
+                //
+                // Either way this is the one path where a tap cannot be a launch: the
+                // guest has to boot first, and that is minutes, not seconds.
                 router.pendingAndroidLaunch = package.name
-                openAndroid()
+                if GuestImage.shared.state == .ready {
+                    shared.pendingGuest = true
+                    router.startAndroid()
+                } else {
+                    push(.androidSystem)
+                }
             }
         case .android:
-            openAndroid()
+            if router.androidStarted, AndroidHost.shared.isReady {
+                router.openGuest()
+            } else {
+                push(.androidSystem)
+            }
         }
     }
 
-    /// A library page, in its own stack over the home screen: the same pages the
-    /// tabs push, without the tabs behind them.
+    /// A library page, in the home screen's own stack: the same pages the tabs
+    /// push, without the tabs behind them.
+    ///
+    /// `router.springboardPath`, not `router.home`: the tab UI's stack is still
+    /// mounted underneath, and two stacks bound to one path both build the route.
+    /// The hidden one would take the game page that clears the one-shot autoplay,
+    /// and the visible one would sit there doing nothing.
     static func push(_ route: LibraryRoute) {
-        let router = Router.shared
         shared.surface = .library
-        router.tab = .home
-        router.home = [route]
+        Router.shared.springboardPath = [route]
     }
 }
