@@ -21,18 +21,17 @@ struct SpringboardView: View {
     @ObservedObject private var ps4 = PS4Store.shared
 
     @State private var page = 0
+    /// How many pages the grid came out as, which is what the dots draw. The grid
+    /// does the paging itself, because how many icons fit depends on the screen
+    /// the app turned out to be on -- and on which way it is held.
+    @State private var pageCount = 1
 
-    /// One page of icons: the built-in screens first, then the library, most
-    /// recently used first -- the order the tabs already sort by, so a game you
-    /// played last night is on the first page.
-    private var pages: [[SpringboardEntry]] {
-        let entries = SpringboardApp.grid.map { SpringboardEntry.app($0) }
+    /// Every icon, in the order they fill the pages: the built-in screens first,
+    /// then the library, most recently used first -- the order the tabs already
+    /// sort by, so a game you played last night is on the first page.
+    private var entries: [SpringboardEntry] {
+        SpringboardApp.grid.map { SpringboardEntry.app($0) }
             + Launcher.byRecent(Launcher.items(store: store, host: host)).map { SpringboardEntry.item($0) }
-        let size = Springboard.Metrics.perPage
-        guard entries.count > size else { return [entries] }
-        return stride(from: 0, to: entries.count, by: size).map {
-            Array(entries[$0 ..< min($0 + size, entries.count)])
-        }
     }
 
     var body: some View {
@@ -41,17 +40,15 @@ struct SpringboardView: View {
             SpringboardWallpaper()
             VStack(spacing: 0) {
                 SpringboardStatusBar(topInset: insets.top)
-                SpringboardPager(pages: pages, page: $page)
+                SpringboardPager(entries: entries, page: $page, pageCount: $pageCount)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.top, Springboard.Metrics.gridTop)
-                SpringboardDots(count: pages.count, page: page)
+                SpringboardDots(count: pageCount, page: page)
                 SpringboardDock()
                 Color.clear.frame(height: Springboard.Metrics.dockBottom)
             }
         }
         .ignoresSafeArea()
-        // A page that no longer exists, after the library shrank: back to the first.
-        .onChange(of: pages.count) { count in page = min(page, max(count - 1, 0)) }
         .accessibilityIdentifier("springboard")
     }
 }
@@ -270,8 +267,9 @@ struct SpringboardBattery: View {
 /// and drags. This snaps on a predicted flick the way iOS does, and leaves the
 /// icons to their own gestures.
 struct SpringboardPager: View {
-    let pages: [[SpringboardEntry]]
+    let entries: [SpringboardEntry]
     @Binding var page: Int
+    @Binding var pageCount: Int
     @GestureState private var drag: CGFloat = 0
 
     private static let snap = Animation.interactiveSpring(response: 0.36, dampingFraction: 0.86)
@@ -279,9 +277,14 @@ struct SpringboardPager: View {
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width
+            // Rows that fit, rounded down: a phone in portrait gets iOS's six, an
+            // iPad its five, and a phone on its side as many as there is room for
+            // rather than a grid that runs off the bottom.
+            let rows = max(2, Int((geo.size.height / Springboard.Metrics.rowHeight).rounded(.down)))
+            let pages = Self.chunks(entries, size: Springboard.Metrics.columns * rows)
             HStack(spacing: 0) {
                 ForEach(pages.indices, id: \.self) { index in
-                    SpringboardPage(entries: pages[index])
+                    SpringboardPage(entries: pages[index], rows: rows)
                         .frame(width: width, height: geo.size.height)
                 }
             }
@@ -290,12 +293,14 @@ struct SpringboardPager: View {
             .frame(width: width, height: geo.size.height, alignment: .leading)
             .clipped()
             .animation(Self.snap, value: page)
+            .onAppear { settle(pages.count) }
+            .onChange(of: pages.count) { settle($0) }
         }
         .gesture(
             DragGesture(minimumDistance: 18)
                 .updating($drag) { value, state, _ in state = value.translation.width }
                 .onEnded { value in
-                    guard pages.count > 1 else { return }
+                    guard pageCount > 1 else { return }
                     // A flick counts as a page even when it is short; a slow drag
                     // has to have gone most of a page, as on a phone that pages.
                     let predicted = value.predictedEndTranslation.width
@@ -304,10 +309,24 @@ struct SpringboardPager: View {
                     else if abs(value.translation.width) > 90 { step = value.translation.width < 0 ? 1 : -1 }
                     else { step = 0 }
                     withAnimation(Self.snap) {
-                        page = min(max(page + step, 0), pages.count - 1)
+                        page = min(max(page + step, 0), pageCount - 1)
                     }
                 }
         )
+    }
+
+    /// The page that no longer exists, after the grid was re-measured or the
+    /// library shrank: back to the first, never out of range.
+    private func settle(_ count: Int) {
+        pageCount = max(count, 1)
+        if page >= pageCount { page = pageCount - 1 }
+    }
+
+    private static func chunks(_ entries: [SpringboardEntry], size: Int) -> [[SpringboardEntry]] {
+        guard size > 0, entries.count > size else { return [entries] }
+        return stride(from: 0, to: entries.count, by: size).map {
+            Array(entries[$0 ..< min($0 + size, entries.count)])
+        }
     }
 }
 
@@ -316,9 +335,9 @@ struct SpringboardPager: View {
 /// rather than spreading them down the page.
 private struct SpringboardPage: View {
     let entries: [SpringboardEntry]
+    let rows: Int
 
-    private let columns = Springboard.Metrics.columns
-    private let rows = Springboard.Metrics.rows
+    private var columns: Int { Springboard.Metrics.columns }
 
     var body: some View {
         GeometryReader { geo in

@@ -28,9 +28,6 @@ enum Springboard {
         private static var pad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
         static var columns: Int { pad ? 6 : 4 }
-        static var rows: Int { pad ? 5 : 6 }
-        /// One page of icons: the grid's own capacity.
-        static var perPage: Int { columns * rows }
         static var icon: CGFloat { pad ? 76 : 64 }
         /// iOS rounds a home-screen icon at 22.5% of its side.
         static let cornerRatio: CGFloat = 0.225
@@ -40,7 +37,8 @@ enum Springboard {
         static let label: CGFloat = 11
         /// The gap between an icon and its name.
         static let labelGap: CGFloat = 4
-        /// One row, icon top to the next icon's top.
+        /// One row, icon top to the next icon's top. How many rows a page holds
+        /// follows from the screen: six on a phone in portrait, five on an iPad.
         static var rowHeight: CGFloat { pad ? 108 : 101 }
         /// The grid's first row, below the status bar's own height.
         static var gridTop: CGFloat { pad ? 40 : 28 }
