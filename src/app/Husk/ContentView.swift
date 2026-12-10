@@ -271,9 +271,17 @@ struct ContentView: View {
         // person is using and its own stack is what should move.
         .onChange(of: router.home) { path in
             guard homeScreen, !path.isEmpty, springboard.surface != .husk else { return }
-            router.springboardPath = path
+            // Onto what is already open, never over it. Replacing the stack would
+            // pop a page whose game may be running in a cover above this one, and
+            // popping it stops the game with nothing to confirm it. A link goes on
+            // top; nothing under it is torn down.
+            if springboard.surface == .library, !router.springboardPath.isEmpty {
+                router.springboardPath += path
+            } else {
+                router.springboardPath = path
+                springboard.surface = .library
+            }
             router.home = []
-            springboard.surface = .library
         }
         // The home screen's screens grow out of their icons and shrink back.
         .onChange(of: springboard.surface) { transition(to: $0) }
