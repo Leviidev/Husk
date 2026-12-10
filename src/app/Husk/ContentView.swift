@@ -38,6 +38,16 @@ struct ContentView: View {
     @ObservedObject private var updates = AppUpdates.shared
     @State private var showWhatsNew = false
     @AppStorage(Holiday.key) private var holiday = true
+    /// Husk 3.5 opens onto the home screen instead of onto the tabs. On unless
+    /// someone turned it off in Settings > Appearance.
+    @AppStorage(Springboard.key) private var homeScreen = true
+    @ObservedObject private var springboard = SpringboardState.shared
+    /// What the home screen has open, and how far it has grown. Kept for a moment
+    /// after it closes so it can shrink back into the icon that opened it.
+    @State private var shownSurface: SpringboardState.Surface?
+    @State private var surfaceScale: CGFloat = 1
+    @State private var launchScale: CGFloat = 0.16
+    @State private var surfaceAnchor = UnitPoint.center
 
     var body: some View {
         ZStack {
@@ -74,6 +84,20 @@ struct ContentView: View {
                 Snowfall().ignoresSafeArea()
             }
 
+            // The home screen: what Husk opens onto from 3.5 on.
+            //
+            // Over the tabs rather than in place of them, for the same reason the
+            // guest is over them: nothing underneath is torn down, so an icon is a
+            // reveal rather than a rebuild, and the tab UI stays there -- whole,
+            // tab bar and all -- behind the Husk icon.
+            if homeScreen {
+                SpringboardView()
+                    .opacity(springboardUp ? 1 : 0)
+                    .allowsHitTesting(springboardUp)
+                    .animation(.snappy(duration: 0.22), value: springboardUp)
+                springboardSurface
+            }
+
             // Multitasking: an app in a window over everything else in Husk (AppWindows.swift).
             AppWindowLayer()
                 .ignoresSafeArea(.keyboard)
@@ -98,11 +122,22 @@ struct ContentView: View {
             }
 
             if started && runner.isRunning {
+                // Opened from the home screen, Android's screen carries no Husk
+                // chrome: it is an app on a phone, and the way out is the home
+                // indicator. With the home screen off, the tab UI keeps its own
+                // controls over the guest as it always had.
                 GuestScreenView(showLogs: $showLogs,
-                                chromeHidden: false,
+                                chromeHidden: homeScreen,
                                 onBack: { showGuestScreen = false })
                     .opacity(showGuestScreen ? 1 : 0)
                     .allowsHitTesting(showGuestScreen)
+            }
+
+            // The way home from inside an app: the swipe along the bottom edge
+            // every iPhone has. Only mounted while there is something to come home
+            // from, and only the bottom strip, so it takes nothing from the app.
+            if homeScreen && showingSomething {
+                HomeIndicatorSwipe { goHome() }
             }
 
             // Over the tabs and over the start screen: when Husk is starting
@@ -197,7 +232,19 @@ struct ContentView: View {
                 router.pendingAndroidLaunch = nil
                 host.launch(pkg) { showGuestScreen = true }
             }
+            // Android asked for from its home-screen icon while it was still
+            // starting: show its screen now that there is one.
+            if ready, springboard.pendingGuest {
+                springboard.pendingGuest = false
+                showGuestScreen = true
+            }
         }
+        // A page popped back to the top of its stack is the home screen's again.
+        .onChange(of: router.home) { path in
+            if homeScreen, path.isEmpty, springboard.surface == .library { springboard.surface = nil }
+        }
+        // The home screen's screens grow out of their icons and shrink back.
+        .onChange(of: springboard.surface) { transition(to: $0) }
         .onChange(of: host.busy) { _ in incoming.installForAndroidIfReady() }
         .sheet(isPresented: $jit.showSetup) { JITSetupFlow() }
         // The built-in helper attaches while Husk stays in the foreground, so
@@ -231,6 +278,101 @@ struct ContentView: View {
             // StikDebug relaunches Husk after attaching, so returning to the
             // foreground is the moment worth re-checking, not first launch.
             if phase == .active { evaluate() }
+        }
+    }
+
+    // MARK: home screen
+
+    /// True while the home screen is the thing on the screen.
+    ///
+    /// Not only "no app is open": a page pushed on one of the tabs is the tab UI
+    /// showing, and routes can be pushed from anywhere in Husk, so the home screen
+    /// steps aside for any of those rather than covering them.
+    private var springboardUp: Bool {
+        homeScreen && springboard.surface == nil && !showGuestScreen
+            && router.home.isEmpty && router.library.isEmpty
+    }
+
+    /// Whether an app, a game or one of the home screen's own screens is open.
+    private var showingSomething: Bool {
+        showGuestScreen || springboard.surface != nil || !router.home.isEmpty || !router.library.isEmpty
+    }
+
+    /// What the home screen has opened: the Play client, Settings, or a game's
+    /// page in a stack of its own, over the tabs -- drawn at whatever size the
+    /// launch has reached, anchored on the icon it came from.
+    @ViewBuilder private var springboardSurface: some View {
+        if homeScreen, let surface = shownSurface {
+            surfaceContent(surface)
+                .scaleEffect(surfaceScale, anchor: surfaceAnchor)
+        }
+    }
+
+    @ViewBuilder private func surfaceContent(_ surface: SpringboardState.Surface) -> some View {
+        switch surface {
+        case .play:
+            SpringboardSurface { StoreView() }
+        case .settings:
+            SpringboardSurface { SettingsTab() }
+        case .library:
+            SpringboardLibrarySurface()
+        case .husk:
+            EmptyView()
+        }
+    }
+
+    /// Open or close a screen from the home screen the way a phone does it.
+    ///
+    /// An app does not slide up from the bottom on iOS: the screen starts as small
+    /// as the icon that opened it, with the icon's own centre as its anchor, and
+    /// springs to full size; closing runs the same motion backwards. A slide is
+    /// the one transition that gives the whole thing away as a sheet inside an app.
+    ///
+    /// The handoff for a translation-layer game is the page's own start
+    /// (`GamePage.play`): a launch splash that stays up until the game's surface is
+    /// ready belongs there, between this zoom and the game's first frame.
+    private func transition(to surface: SpringboardState.Surface?) {
+        if let surface {
+            let bounds = ScreenBounds.current
+            if let origin = springboard.launchOrigin, bounds.width > 0 {
+                surfaceAnchor = UnitPoint(x: min(max(origin.center.x / bounds.width, 0), 1),
+                                          y: min(max(origin.center.y / bounds.height, 0), 1))
+                launchScale = max(0.05, origin.side / bounds.width)
+            } else {
+                surfaceAnchor = .center
+                launchScale = 0.9
+            }
+            surfaceScale = launchScale
+            shownSurface = surface
+            // A frame later: the spring needs somewhere to come from, and a view
+            // that is built already at full size has nowhere.
+            DispatchQueue.main.async {
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { surfaceScale = 1 }
+            }
+        } else {
+            guard shownSurface != nil else { return }
+            withAnimation(.easeIn(duration: 0.22)) { surfaceScale = launchScale }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                shownSurface = nil
+                surfaceScale = 1
+            }
+        }
+    }
+
+    /// Back to the home screen, as the home indicator does on a phone.
+    ///
+    /// Nothing is stopped: Android keeps running behind the home screen, and a
+    /// game's page is still where it was, so the icon that opened it opens that
+    /// again rather than starting over.
+    private func goHome() {
+        withAnimation(.snappy(duration: 0.22)) {
+            if showGuestScreen {
+                showGuestScreen = false
+            } else {
+                springboard.surface = nil
+                router.home = []
+                router.library = []
+            }
         }
     }
 
