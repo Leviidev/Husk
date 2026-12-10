@@ -14,7 +14,6 @@ import UIKit
 /// corner radius, because a grid that is almost a home screen reads as one that
 /// is wrong.
 struct SpringboardView: View {
-    @ObservedObject private var state = SpringboardState.shared
     @ObservedObject private var store = TranslationLayerStore.shared
     @ObservedObject private var host = AndroidHost.shared
     /// Not read here: it is what redraws the grid when a PS4 game is added.
