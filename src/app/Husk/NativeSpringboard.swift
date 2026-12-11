@@ -53,15 +53,25 @@ struct NativeSpringboard: View {
                 .task(id: key) {
                     guard native?.revision != key else { return }
                     let builtIns = entries.filter { $0.app != nil }
-                    let firstPage = await render(builtIns)
-                    let libraryTiles = await render(entries.filter { $0.item != nil })
+                    let installed = entries.filter { $0.item != nil }
+                    let builtInTiles = await render(builtIns)
+                    let installedTiles = await render(installed)
                     guard !Task.isCancelled else { return }
-                    guard !firstPage.isEmpty, firstPage.count == builtIns.count else {
+                    guard !builtInTiles.isEmpty, builtInTiles.count == builtIns.count else {
                         HuskLog.log("home", "Husk built-in tile artwork incomplete")
                         onReady(false)
                         return
                     }
-                    native = NativeBoard(revision: key, firstPage: firstPage, libraryTiles: libraryTiles)
+                    // An installed app is an icon on the home screen like any other: it
+                    // follows Husk's own screens on the page they are on, and continues
+                    // on a page of its own only once that one is full.
+                    let room = max(0, capacity - builtInTiles.count)
+                    let firstPage = builtInTiles + installedTiles.prefix(room)
+                    let laterPages = Array(installedTiles.dropFirst(room))
+                    HuskLog.log("home", "home: \(firstPage.count) icons on the first page "
+                        + "(\(builtInTiles.count) Husk screens, \(firstPage.count - builtInTiles.count) installed); "
+                        + "\(laterPages.count) on later pages")
+                    native = NativeBoard(revision: key, firstPage: Array(firstPage), libraryTiles: laterPages)
                 }
         }
         .background {
@@ -100,6 +110,7 @@ struct NativeSpringboard: View {
                     image = rasterize(SpringboardIconArt(entry: entry, size: size))
                 }
             } else if let path = entry.item?.iconPath, let loaded = await IconCache.shared.load(path, pixels: pixels) {
+                HuskLog.log("home", "icon for \(entry.title) from \(path)")
                 image = rasterize(
                     Image(uiImage: loaded)
                         .resizable()
@@ -108,15 +119,43 @@ struct NativeSpringboard: View {
                         .clipShape(RoundedRectangle(cornerRadius: size * Springboard.Metrics.cornerRatio, style: .continuous))
                 )
             } else {
+                HuskLog.log("home", "no icon of its own for \(entry.title) "
+                    + "(\(entry.item?.iconPath == nil ? "none extracted" : "unreadable at \(entry.item!.iconPath!)")); "
+                    + "drawing Husk’s placeholder")
                 image = rasterize(SpringboardIconArt(entry: entry, size: size))
             }
             guard let image, image.cgImage != nil else {
-                HuskLog.log("home", "tile artwork unavailable: \(entry.title); leaving it off")
+                HuskLog.log("home", "tile artwork unavailable: \(entry.title); drawing a bare placeholder")
+                tiles.append(HuskNativeHomeTile(identifier: entry.id, title: entry.title,
+                                                artwork: Self.placeholder(title: entry.title, size: size, scale: scale)))
                 continue
             }
             tiles.append(HuskNativeHomeTile(identifier: entry.id, title: entry.title, artwork: image))
         }
         return tiles
+    }
+
+    /// A tile's artwork even when nothing can be drawn from the app: a plain rounded
+    /// square, so a person sees the app they installed rather than a hole in the grid.
+    private static func placeholder(title: String, size: CGFloat, scale: CGFloat) -> UIImage {
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = scale
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format)
+        return renderer.image { _ in
+            let rect = CGRect(x: 0, y: 0, width: size, height: size)
+            let path = UIBezierPath(roundedRect: rect,
+                                    cornerRadius: size * Springboard.Metrics.cornerRatio)
+            UIColor.tertiarySystemFill.setFill()
+            path.fill()
+            let initial = String(title.prefix(1)).uppercased() as NSString
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: size * 0.42, weight: .semibold),
+                .foregroundColor: UIColor.secondaryLabel,
+            ]
+            let drawn = initial.size(withAttributes: attributes)
+            initial.draw(at: CGPoint(x: (size - drawn.width) / 2, y: (size - drawn.height) / 2),
+                         withAttributes: attributes)
+        }
     }
 
     private func rasterize<V: View>(_ view: V) -> UIImage? {
