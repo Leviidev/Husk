@@ -1002,9 +1002,10 @@ final class QemuRunner: ObservableObject {
     /// to choose: QEMU will not load a snapshot into a machine of a different
     /// shape, so the saved size is asked for exactly and either maps or does
     /// not. When it does not, the machine cannot be restored and the next best
-    /// thing is the largest guest that does map -- a locally saved machine is
-    /// forgotten and this run becomes a cold boot. When nothing big enough maps,
-    /// refuse out loud instead of starting a guest that is certain to die.
+    /// thing is the largest guest that does map, so the run becomes a cold boot
+    /// and the saved machine stays on disk for a launch that can use it. When
+    /// nothing big enough maps, refuse out loud instead of starting a guest that
+    /// is certain to die.
     private func guestRamPlan() -> GuestRamOutcome {
         // The Alpine substrate check is a separate, fixed-size machine: 1024 MiB,
         // anonymous memory, no disks and no snapshot. Fixed rather than
@@ -1032,18 +1033,15 @@ final class QemuRunner: ObservableObject {
                                   + "\(saved.mib) MiB, which maps in this process")
                 return .plan(GuestRamPlan(mib: saved.mib, origin: saved.origin))
             }
+            // Nothing is forgotten here. The saved machine is intact on disk and
+            // its stamps are the only thing that identifies it, so discarding
+            // them would trade a boot that restores as soon as the addresses
+            // come back for one that never can. This launch simply does not
+            // have the addresses, so it boots the same disks from cold at a size
+            // that maps; the next successful save records the new size.
             HuskLog.log("qemu", "the \(saved.what) machine needs \(saved.mib) MiB of guest "
                               + "RAM and this process cannot map it; booting cold rather "
                               + "than attempting a restore that would fail")
-            if saved.origin == .localSnapshot {
-                // Ours to forget: only the stamps are removed, and the next save
-                // overwrites the snapshot they described.
-                try? FileManager.default.removeItem(atPath: snapshotSizePath)
-            }
-            // The shipped snapshot's pins are neither ours to remove nor wrong:
-            // the machine exists and is restorable on a device with the
-            // addresses for it. This launch does not have them, so it boots the
-            // same disks from cold at a size that maps.
         }
         return coldGuestRamPlan()
     }
