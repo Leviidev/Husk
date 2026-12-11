@@ -539,18 +539,36 @@ struct SpringboardAppIcon: View {
         }
     }
 
-    /// Play's mark: the triangle, in the four colours the store's mark uses,
-    /// swept round it.
+    /// A four-colour play prism drawn for Husk's store, with Husk's own badge.
     private var playMark: some View {
-        PlayMark()
-            .fill(AngularGradient(gradient: Gradient(colors: [
-                Color(red: 0.16, green: 0.78, blue: 0.98),
-                Color(red: 0.13, green: 0.85, blue: 0.42),
-                Color(red: 1.00, green: 0.78, blue: 0.10),
-                Color(red: 1.00, green: 0.30, blue: 0.16),
-                Color(red: 0.16, green: 0.78, blue: 0.98),
-            ]), center: .center))
-            .frame(width: size * 0.56, height: size * 0.56)
+        ZStack(alignment: .bottomTrailing) {
+            Canvas { context, canvas in
+                func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                    CGPoint(x: canvas.width * x, y: canvas.height * y)
+                }
+                let center = point(0.51, 0.5)
+                let upper = point(0.69, 0.29)
+                let lower = point(0.69, 0.71)
+                func facet(_ points: [CGPoint], _ color: Color) {
+                    var path = Path()
+                    path.addLines(points)
+                    path.closeSubpath()
+                    context.fill(path, with: .color(color))
+                }
+                context.clip(to: PlayMark().path(in: CGRect(origin: .zero, size: canvas)))
+                facet([point(0, 0), point(0, 1), center], Color(red: 0.19, green: 0.47, blue: 0.92))
+                facet([point(0, 0), point(1, 0), upper, center], Color(red: 0.08, green: 0.67, blue: 0.35))
+                facet([upper, point(1, 0), point(1, 1), lower, center], Color(red: 1, green: 0.73, blue: 0.08))
+                facet([point(0, 1), point(1, 1), lower, center], Color(red: 0.92, green: 0.27, blue: 0.28))
+            }
+            .frame(width: size * 0.55, height: size * 0.62)
+            .frame(width: size, height: size)
+
+            Image(systemName: "h.circle.fill")
+                .font(.system(size: size * 0.22, weight: .semibold))
+                .foregroundStyle(AppTheme.husk)
+                .padding(size * 0.09)
+        }
     }
 
     private var tint: AnyShapeStyle {
@@ -558,7 +576,13 @@ struct SpringboardAppIcon: View {
         case .husk:
             return AnyShapeStyle(AppTheme.husk)
         case .settings:
-            return AnyShapeStyle(LinearGradient(colors: [Color(white: 0.72), Color(white: 0.42)],
+            return AnyShapeStyle(LinearGradient(colors: [Color(white: 0.91), Color(white: 0.57)],
+                                                startPoint: .top, endPoint: .bottom))
+        case .play:
+            return AnyShapeStyle(LinearGradient(colors: [.white, Color(red: 0.91, green: 0.91, blue: 0.98)],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing))
+        case .install:
+            return AnyShapeStyle(LinearGradient(colors: [.white, Color(red: 0.84, green: 0.92, blue: 1)],
                                                 startPoint: .top, endPoint: .bottom))
         case .files, .downloads:
             return AnyShapeStyle(Color.white)
@@ -574,8 +598,15 @@ struct SpringboardAppIcon: View {
         switch app {
         case .settings:
             Image(systemName: "gearshape.fill")
-                .font(.system(size: size * 0.62))
-                .foregroundStyle(LinearGradient(colors: [Color(white: 0.35), Color(white: 0.62)],
+                .font(.system(size: size * 0.66))
+                .foregroundStyle(LinearGradient(colors: [Color(white: 0.38), Color(white: 0.19)],
+                                                startPoint: .top, endPoint: .bottom))
+                .shadow(color: .white.opacity(0.55), radius: 0.6, y: 1)
+        case .install:
+            Image(systemName: "tray.and.arrow.down.fill")
+                .font(.system(size: size * 0.53, weight: .semibold))
+                .foregroundStyle(LinearGradient(colors: [Color(red: 0.16, green: 0.55, blue: 0.98),
+                                                         Color(red: 0.11, green: 0.33, blue: 0.82)],
                                                 startPoint: .top, endPoint: .bottom))
         case .files:
             Image(systemName: "folder.fill")
@@ -597,17 +628,19 @@ struct SpringboardAppIcon: View {
         }
     }
 
-    /// The store's triangle: a rounded play glyph of its own, because the SF
-    /// Symbol carries a weight and a corner that do not fit an icon.
+    /// A rounded silhouette for Husk's play prism.
     private struct PlayMark: Shape {
         func path(in rect: CGRect) -> Path {
             var path = Path()
-            let inset = rect.width * 0.06
-            path.move(to: CGPoint(x: rect.minX + inset, y: rect.minY + rect.height * 0.04))
-            path.addLine(to: CGPoint(x: rect.maxX - inset, y: rect.midY))
-            path.addLine(to: CGPoint(x: rect.minX + inset, y: rect.maxY - rect.height * 0.04))
-            path.addQuadCurve(to: CGPoint(x: rect.minX + inset, y: rect.minY + rect.height * 0.04),
-                              control: CGPoint(x: rect.minX - rect.width * 0.14, y: rect.midY))
+            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                CGPoint(x: rect.minX + rect.width * x, y: rect.minY + rect.height * y)
+            }
+            path.move(to: point(0.06, 0.16))
+            path.addQuadCurve(to: point(0.21, 0.08), control: point(0.06, 0.01))
+            path.addLine(to: point(0.88, 0.42))
+            path.addQuadCurve(to: point(0.88, 0.58), control: point(1, 0.5))
+            path.addLine(to: point(0.21, 0.92))
+            path.addQuadCurve(to: point(0.06, 0.84), control: point(0.06, 0.99))
             path.closeSubpath()
             return path
         }
