@@ -539,36 +539,34 @@ struct SpringboardAppIcon: View {
         }
     }
 
-    /// A four-colour play prism drawn for Husk's store, with Husk's own badge.
+    /// Four separated facets give Husk's store its own play mark.
     private var playMark: some View {
-        ZStack(alignment: .bottomTrailing) {
-            Canvas { context, canvas in
-                func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-                    CGPoint(x: canvas.width * x, y: canvas.height * y)
-                }
-                let center = point(0.51, 0.5)
-                let upper = point(0.69, 0.29)
-                let lower = point(0.69, 0.71)
-                func facet(_ points: [CGPoint], _ color: Color) {
-                    var path = Path()
-                    path.addLines(points)
-                    path.closeSubpath()
-                    context.fill(path, with: .color(color))
-                }
-                context.clip(to: PlayMark().path(in: CGRect(origin: .zero, size: canvas)))
-                facet([point(0, 0), point(0, 1), center], Color(red: 0.19, green: 0.47, blue: 0.92))
-                facet([point(0, 0), point(1, 0), upper, center], Color(red: 0.08, green: 0.67, blue: 0.35))
-                facet([upper, point(1, 0), point(1, 1), lower, center], Color(red: 1, green: 0.73, blue: 0.08))
-                facet([point(0, 1), point(1, 1), lower, center], Color(red: 0.92, green: 0.27, blue: 0.28))
+        Canvas { context, canvas in
+            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                CGPoint(x: canvas.width * x, y: canvas.height * y)
             }
-            .frame(width: size * 0.55, height: size * 0.62)
-            .frame(width: size, height: size)
-
-            Image(systemName: "h.circle.fill")
-                .font(.system(size: size * 0.22, weight: .semibold))
-                .foregroundStyle(AppTheme.husk)
-                .padding(size * 0.09)
+            let center = point(0.51, 0.5)
+            let upper = point(0.69, 0.29)
+            let lower = point(0.69, 0.71)
+            func facet(_ points: [CGPoint], _ color: Color) {
+                var path = Path()
+                path.addLines(points)
+                path.closeSubpath()
+                context.fill(path, with: .color(color))
+            }
+            context.clip(to: PlayMark().path(in: CGRect(origin: .zero, size: canvas)))
+            facet([point(0, 0), point(0, 1), center], Color(red: 0.19, green: 0.47, blue: 0.92))
+            facet([point(0, 0), point(1, 0), upper, center], Color(red: 0.08, green: 0.67, blue: 0.35))
+            facet([upper, point(1, 0), point(1, 1), lower, center], Color(red: 1, green: 0.73, blue: 0.08))
+            facet([point(0, 1), point(1, 1), lower, center], Color(red: 0.92, green: 0.27, blue: 0.28))
+            var seams = Path()
+            for edge in [point(0, 0), point(0, 1), upper, lower] {
+                seams.move(to: center)
+                seams.addLine(to: edge)
+            }
+            context.stroke(seams, with: .color(Color(red: 0.96, green: 0.96, blue: 1)), lineWidth: size * 0.02)
         }
+        .frame(width: size * 0.55, height: size * 0.62)
     }
 
     private var tint: AnyShapeStyle {
