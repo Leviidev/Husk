@@ -771,16 +771,41 @@ struct SpringboardRoute: View {
     let surface: SpringboardState.Surface
 
     var body: some View {
-        switch surface {
-        case .play:
-            SpringboardSurface { StoreView() }
-        case .settings:
-            SpringboardSurface { SettingsTab() }
-        case .library:
-            SpringboardLibrarySurface()
-        case .husk:
-            EmptyView()
+        ZStack(alignment: .topLeading) {
+            switch surface {
+            case .play:
+                SpringboardSurface { StoreView() }
+            case .settings:
+                SpringboardSurface { SettingsTab() }
+            case .library:
+                SpringboardLibrarySurface()
+            case .husk:
+                EmptyView()
+            }
+            HomeExitButton()
         }
+    }
+}
+
+/// The way back to the home screen, where an iOS app puts its own: a back
+/// chevron at the top left, at the size and weight the system draws one.
+///
+/// A real phone can also go home with the bottom-edge gesture, which this screen
+/// answers too; the chevron is for the eye that looks for one.
+private struct HomeExitButton: View {
+    var body: some View {
+        Button {
+            HuskLog.log("home", "back to the home screen")
+            SpringboardState.shared.surface = nil
+        } label: {
+            Image(systemName: "chevron.backward")
+                .font(.system(size: 17, weight: .semibold))
+                .frame(width: 44, height: 44, alignment: .center)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Home")
+        .padding(.leading, 16)
     }
 }
 
