@@ -31,8 +31,7 @@ struct SpringboardView: View {
 
 // MARK: - wallpaper
 
-/// The home screen's background: a dusk gradient with a light from the top right
-/// and the user's accent glowing low at the left.
+/// The built-in wallpaper shared by native home, the replica, and the picker.
 ///
 /// Drawn rather than shipped as a photograph: it has to sit behind white labels
 /// and a translucent dock at any size and in either appearance, and a picture
@@ -40,21 +39,30 @@ struct SpringboardView: View {
 struct SpringboardWallpaper: View {
     @ObservedObject private var theme = AppTheme.shared
     @Environment(\.colorScheme) private var scheme
-    @AppStorage(Springboard.WallpaperKind.key) private var kind = Springboard.WallpaperKind.dusk
+    @AppStorage(Springboard.WallpaperKind.key) private var selection = Springboard.WallpaperKind.classic
+    private let preview: Springboard.WallpaperKind?
+
+    init(preview: Springboard.WallpaperKind? = nil) { self.preview = preview }
+
+    private var kind: Springboard.WallpaperKind { preview ?? selection }
 
     var body: some View {
-        ZStack {
-            LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
-            ForEach(Array(glows.enumerated()), id: \.offset) { _, glow in
-                RadialGradient(colors: [glow.color, .clear],
-                               center: glow.center, startRadius: glow.start, endRadius: glow.end)
+        Group {
+            if kind == .classic {
+                Color(red: 0.05, green: 0.06, blue: 0.10)
+            } else {
+                ZStack {
+                    LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
+                    ForEach(Array(glows.enumerated()), id: \.offset) { _, glow in
+                        RadialGradient(colors: [glow.color, .clear],
+                                       center: glow.center, startRadius: glow.start, endRadius: glow.end)
+                    }
+                }
+                .overlay(
+                    LinearGradient(colors: [.clear, .black.opacity(0.28)], startPoint: .center, endPoint: .bottom)
+                )
             }
         }
-        .overlay(
-            // A little darker towards the dock, so the labels and the dock's bar
-            // have something to sit on whichever way the wallpaper leans.
-            LinearGradient(colors: [.clear, .black.opacity(0.28)], startPoint: .center, endPoint: .bottom)
-        )
         .ignoresSafeArea()
     }
 
@@ -67,9 +75,10 @@ struct SpringboardWallpaper: View {
 
     /// The wallpaper's own body: a gradient with two or three lights in it, drawn
     /// rather than shipped as a photograph so it is sharp at every size and both
-    /// appearance settings, and picked by the person in Settings > Appearance.
+    /// appearance settings, and picked by the person in Settings > Wallpaper.
     private var stops: [Gradient.Stop] {
         switch kind {
+        case .classic: return []
         case .dusk:
             return [
                 .init(color: Color(red: 0.04, green: 0.05, blue: 0.11), location: 0),
@@ -104,6 +113,7 @@ struct SpringboardWallpaper: View {
     private var glows: [Glow] {
         let accent = theme.accentColor.opacity(scheme == .dark ? 0.5 : 0.42)
         switch kind {
+        case .classic: return []
         case .dusk:
             return [
                 Glow(color: accent, center: UnitPoint(x: 0.16, y: 0.82), end: 430),

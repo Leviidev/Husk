@@ -670,7 +670,7 @@ private struct HomeSurface: View {
     var body: some View {
         ZStack {
             if #available(iOS 16.0, *), showsNative {
-                Color(red: 0.05, green: 0.06, blue: 0.10).ignoresSafeArea()
+                SpringboardWallpaper()
                 if let controller {
                     NativeSpringboard(entries: entries, topInset: topInset, controller: controller, onReady: onReady)
                 }

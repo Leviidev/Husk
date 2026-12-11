@@ -9,11 +9,13 @@ import os
 struct SettingsTab: View {
     @AppStorage(AppWindows.defaultKey) private var multitask = false
     @AppStorage(CompatibilityStore.askKey) private var askCompat = true
+    @AppStorage(Springboard.WallpaperKind.key) private var wallpaper = Springboard.WallpaperKind.classic
+    @AppStorage(Theme.Appearance.key) private var appearance = Theme.Appearance.system
     @ObservedObject private var account = Account.shared
 
     var body: some View {
         NavigationStack {
-            HuskPageList {
+            List {
                 Section {
                     Button { Router.shared.showProfile = true } label: { accountCard }
                         .foregroundStyle(.primary)
@@ -23,23 +25,34 @@ struct SettingsTab: View {
                     }
                 }
 
-                Section("JIT") {
-                    row(JITSettings(), "bolt.fill", .yellow, "JIT & Sideload", "StikJIT is built in — the recommended way")
-                    row(JITLessSettings(), "bolt.slash.fill", .mint, "Play without JIT", "No debugger")
-                }
-
-                Section("General") {
+                Section {
                     Button { Router.shared.showImport = true } label: {
                         rowLabel("tray.and.arrow.down.fill", .blue, "Install an app", "Import an APK from Files")
                     }
                     .foregroundStyle(.primary)
-                    row(DiscoverView(), "sparkle.magnifyingglass", .mint, "Discover", "Find apps in F-Droid and other repositories")
                     row(LibrarySettings(), "square.grid.2x2.fill", .blue, "Library", "Your apps and their icons")
+                    row(DiscoverView(), "sparkle.magnifyingglass", .mint, "Discover", "Find apps in F-Droid and other repositories")
+                } header: {
+                    Text("Apps")
+                } footer: {
+                    Text("Install APKs from Files or browse Android app repositories.")
+                }
+
+                Section("Personalisation") {
+                    row(WallpaperSettings(), "photo.fill", .cyan, "Wallpaper", detail: wallpaper.title)
+                    row(AppearanceSettings(), "paintbrush.fill", .pink, "Appearance", detail: appearance.title)
+                }
+
+                Section("General") {
                     row(PerformanceSettings(), "speedometer", .orange, "Performance", "Renderer, sound")
-                    row(AppearanceSettings(), "paintbrush.fill", .pink, "Appearance", "Light or dark, accent colour, app icon")
                     row(FontSettings(), "textformat", .indigo, "Fonts", "Chinese, Japanese and Korean text")
                     row(FAQTab(), "questionmark.circle.fill", .teal, "Help", "Answers to common problems")
                     row(AboutSettings(), "info.circle.fill", .gray, "About Husk", "Version \(Bundle.main.version) · \(Bundle.main.commit)")
+                }
+
+                Section("JIT") {
+                    row(JITSettings(), "bolt.fill", .yellow, "JIT & Sideload", "StikJIT is built in — the recommended way")
+                    row(JITLessSettings(), "bolt.slash.fill", .mint, "Play without JIT", "No debugger")
                 }
 
                 Section {
@@ -106,6 +119,7 @@ struct SettingsTab: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.large)
         }
     }
 
@@ -122,9 +136,6 @@ struct SettingsTab: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                Text("Husk \(Bundle.main.version) · \(Bundle.main.commit)")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right")
@@ -136,15 +147,25 @@ struct SettingsTab: View {
     }
 
     private func row<D: View>(_ destination: D, _ icon: String, _ tint: Color,
-                              _ title: String, _ subtitle: String) -> some View {
-        NavigationLink { destination } label: { rowLabel(icon, tint, title, subtitle) }
+                              _ title: String, _ subtitle: String? = nil, detail: String? = nil) -> some View {
+        NavigationLink { destination } label: {
+            HStack {
+                rowLabel(icon, tint, title, subtitle)
+                if let detail {
+                    Spacer()
+                    Text(detail).foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 
-    private func rowLabel(_ icon: String, _ tint: Color, _ title: String, _ subtitle: String) -> some View {
+    private func rowLabel(_ icon: String, _ tint: Color, _ title: String, _ subtitle: String?) -> some View {
         Label {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let subtitle {
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
         } icon: {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -947,13 +968,67 @@ struct SavedMachineSettings: View {
 
 // MARK: - Appearance
 
+private struct WallpaperSettings: View {
+    @AppStorage(Springboard.WallpaperKind.key) private var wallpaper = Springboard.WallpaperKind.classic
+
+    var body: some View {
+        List {
+            Section {
+                SpringboardWallpaper(preview: wallpaper)
+                    .frame(height: 156)
+                    .clipped()
+                    .overlay(alignment: .bottomLeading) {
+                        Text(wallpaper.title)
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .padding(16)
+                    }
+                    .listRowInsets(EdgeInsets())
+                    .accessibilityHidden(true)
+            }
+
+            Section {
+                ForEach(Springboard.WallpaperKind.allCases) { choice in
+                    Button {
+                        wallpaper = choice
+                        HuskLog.log("home", "Wallpaper: \(choice.rawValue)")
+                    } label: {
+                        HStack(spacing: 12) {
+                            SpringboardWallpaper(preview: choice)
+                                .frame(width: 36, height: 42)
+                                .clipShape(RoundedRectangle(cornerRadius: 7))
+                                .accessibilityHidden(true)
+                            Text(choice.title)
+                            Spacer()
+                            if choice == wallpaper {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(Color.accentColor)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(choice == wallpaper ? .isSelected : [])
+                }
+            } header: {
+                Text("Built-in Wallpapers")
+            } footer: {
+                Text("Your selection applies to Husk’s Home Screen.")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Wallpaper")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 struct AppearanceSettings: View {
     @State private var appIcon = HuskAppIcon.current
     @AppStorage(Theme.Appearance.key) private var appearance = Theme.Appearance.system
     @AppStorage(Holiday.key) private var holiday = true
     /// Husk 3.5's home screen, which is what the app opens onto unless this is off.
     @AppStorage(Springboard.key) private var homeScreen = true
-    @AppStorage(Springboard.WallpaperKind.key) private var wallpaper = Springboard.WallpaperKind.dusk
     @ObservedObject private var theme = AppTheme.shared
     @Environment(\.colorScheme) private var scheme
     @State private var custom: Color = AppTheme.shared.accentColor
@@ -961,7 +1036,7 @@ struct AppearanceSettings: View {
     private let iconColumns = [GridItem(.adaptive(minimum: 92), spacing: 14)]
 
     var body: some View {
-        HuskForm {
+        Form {
             Section {
                 Picker("Appearance", selection: $appearance) {
                     ForEach(Theme.Appearance.allCases) { Text($0.title).tag($0) }
@@ -984,11 +1059,6 @@ struct AppearanceSettings: View {
                     .onChange(of: homeScreen) { on in
                         HuskLog.log("ui", "home screen: \(on ? "on" : "off")")
                     }
-                if homeScreen {
-                    Picker("Wallpaper", selection: $wallpaper) {
-                        ForEach(Springboard.WallpaperKind.allCases) { Text($0.title).tag($0) }
-                    }
-                }
             } header: {
                 Text("Home Screen")
             } footer: {

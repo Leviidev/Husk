@@ -57,7 +57,7 @@ enum Springboard {
 
     /// The wallpaper, kept as a choice so it survives a launch like the phone's does.
     enum WallpaperKind: String, CaseIterable, Identifiable {
-        case dusk, aurora, ember, midnight
+        case classic, dusk, aurora, ember, midnight
 
         static let key = "husk.springboard.wallpaper"
 
@@ -65,6 +65,7 @@ enum Springboard {
 
         var title: String {
             switch self {
+            case .classic: return "Classic"
             case .dusk: return "Dusk"
             case .aurora: return "Aurora"
             case .ember: return "Ember"
