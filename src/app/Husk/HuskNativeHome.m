@@ -57,6 +57,7 @@ static Class managerClass;
 static Class listClass;
 static Class embeddedRootClass;
 static Class embeddedDockClass;
+static BOOL homeEditingAvailable;
 static char tileKey;
 static char homeKey;
 static char dockHeightKey;
@@ -122,11 +123,13 @@ static BOOL isFolderView(id view) {
             if (!owner) return nil;
             NSMutableArray *actions = [NSMutableArray array];
             if (owner.menuItems) [actions addObjectsFromArray:owner.menuItems(tile.identifier, frame)];
-            [actions addObject:[UIAction actionWithTitle:NSLocalizedString(@"Edit Home Screen", nil)
-                image:[UIImage systemImageNamed:@"square.grid.2x2"] identifier:nil handler:^(__kindof UIAction *action) {
-                    dispatch_async(dispatch_get_main_queue(), ^{ [home setHomeEditing:YES]; });
-                }]];
-            return [UIMenu menuWithChildren:actions];
+            if (homeEditingAvailable) {
+                [actions addObject:[UIAction actionWithTitle:NSLocalizedString(@"Edit Home Screen", nil)
+                    image:[UIImage systemImageNamed:@"square.grid.2x2"] identifier:nil handler:^(__kindof UIAction *action) {
+                        dispatch_async(dispatch_get_main_queue(), ^{ [home setHomeEditing:YES]; });
+                    }]];
+            }
+            return actions.count ? [UIMenu menuWithChildren:actions] : nil;
         }];
 }
 
@@ -212,33 +215,17 @@ static BOOL addOverride(Class child, Class base, NSString *name, const char *enc
         NSLog(@"Husk native home: %@ is no longer on %@", name, NSStringFromClass(base));
         return NO;
     }
-    // The declared encoding says how the IMP is called; the class's own says how
-    // the class calling it will pass the arguments. UIKit revises struct layouts
-    // behind these selectors between releases, which changes the string without
-    // changing the call, so a mismatch is reported and the class's encoding used.
-    // Requiring an exact match is what took the whole home screen down on iPadOS 27.
     const char *actual = method_getTypeEncoding(method);
     if (strcmp(actual, encoding) != 0) {
-        NSLog(@"Husk native home: %@ is %s, not the declared %s; overriding with the class's own",
+        NSLog(@"Husk native home: refusing %@ with ABI %s; expected %s",
               name, actual, encoding);
+        return NO;
     }
     if (!class_addMethod(child, selector, imp, actual)) {
         NSLog(@"Husk native home: %@ could not be overridden", name);
         return NO;
     }
     return YES;
-}
-
-/// An override that is skipped when the class no longer implements the selector.
-/// Edit mode is all this one drives, and losing it is worth losing on its own --
-/// far better than losing the whole home screen because iPadOS 27 dropped
-/// setEditing:animated: from SBHIconManager.
-static BOOL addOptionalOverride(Class child, Class base, NSString *name, const char *encoding, IMP imp) {
-    if (!class_getInstanceMethod(base, NSSelectorFromString(name))) {
-        NSLog(@"Husk native home: %@ is gone from %@; edit mode is off", name, NSStringFromClass(base));
-        return YES;
-    }
-    return addOverride(child, base, name, encoding, imp);
 }
 
 static BOOL managerIsEditing(id manager) {
@@ -320,7 +307,7 @@ static void huskNil(NSString *why) {
 
 static BOOL loadNativeHome(void) {
     NSOperatingSystemVersion os = NSProcessInfo.processInfo.operatingSystemVersion;
-    if (os.majorVersion < 24) { huskNil(@"iOS before 27"); return NO; }
+    if (os.majorVersion < 24) { huskNil(@"iOS before 24"); return NO; }
     if (!dlopen("/System/Library/PrivateFrameworks/SpringBoardHome.framework/SpringBoardHome", RTLD_NOW | RTLD_LOCAL)) {
         huskNil(@"SpringBoardHome.framework did not load");
         return NO;
@@ -339,6 +326,8 @@ static BOOL loadNativeHome(void) {
 
     Class tile = objc_allocateClassPair(baseTile, "HuskHomeLibraryIcon", 0);
     Class manager = objc_allocateClassPair(baseManager, "HuskHomeIconManager", 0);
+    BOOL canEdit = class_getInstanceMethod(baseManager, @selector(setEditing:animated:)) != NULL;
+    if (!canEdit) NSLog(@"Husk native home: setEditing:animated: is absent; edit mode is off");
     if (!tile || !manager ||
         !addOverride(tile, baseTile, @"displayName", "@16@0:8", (IMP)titleForTile) ||
         !addOverride(tile, baseTile, @"displayNameForLocation:", "@24@0:8@16", (IMP)titleAtLocation) ||
@@ -351,7 +340,7 @@ static BOOL loadNativeHome(void) {
         !addOverride(manager, baseManager, @"iconTapped:modifierFlags:", "v32@0:8@16q24", (IMP)openTileWithModifiers) ||
         !addOverride(manager, baseManager, @"contextMenuDelegateForIconView:", "@24@0:8@16", (IMP)menuForTile) ||
         !addOverride(manager, baseManager, @"iconShouldAllowCloseBoxTap:", "B24@0:8@16", (IMP)showCloseBox) ||
-        !addOptionalOverride(manager, baseManager, @"setEditing:animated:", "v24@0:8B16B20", (IMP)setEditing)) {
+        (canEdit && !addOverride(manager, baseManager, @"setEditing:animated:", "v24@0:8B16B20", (IMP)setEditing))) {
         if (tile) objc_disposeClassPair(tile);
         if (manager) objc_disposeClassPair(manager);
         huskNil(@"a SpringBoardHome method could not be overridden");
@@ -361,6 +350,7 @@ static BOOL loadNativeHome(void) {
     objc_registerClassPair(manager);
     tileClass = tile;
     managerClass = manager;
+    homeEditingAvailable = canEdit;
     return YES;
 }
 
@@ -567,10 +557,9 @@ static UIImage *applicationIcon(NSString *bundleIdentifier, CGFloat scale) {
 }
 
 - (void)setHomeEditing:(BOOL)editing {
+    if (!homeEditingAvailable) return;
     @try {
-        if ([self.manager respondsToSelector:@selector(setEditing:animated:)]) {
-            [self.manager setEditing:editing animated:YES];
-        }
+        [self.manager setEditing:editing animated:YES];
     } @catch (NSException *exception) {
         self.failed = YES;
         self.folder.view.hidden = YES;
