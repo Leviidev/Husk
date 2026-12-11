@@ -112,6 +112,10 @@ int HuskKernariumMirrorFrames(HuskKernariumFrameCallback callback, void *context
     return huskApi->set_frame_sink(callback, context, maximumWidth, framesPerSecond);
 }
 
+void HuskKernariumSetGPUHold(int held) {
+    if (huskApi && huskApi->set_gpu_hold) huskApi->set_gpu_hold(held);
+}
+
 void HuskKernariumRequestStop(void) {
     if (huskApi && huskApi->request_stop) huskApi->request_stop();
 }

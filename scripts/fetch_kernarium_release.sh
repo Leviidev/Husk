@@ -37,7 +37,7 @@ for asset in release.get("assets", []):
 
 mkdir -p "$DEST"
 echo "fetching $NAME from $ASSET"
-curl -sL "$ASSET" | tar -xzf - -C "$DEST" --strip-components=1 \
+curl -sL "$ASSET" | tar -xzf - -C "$DEST" \
 	"$NAME/release-manifest.json" \
 	"$NAME/boot/kernel-command-line.txt" \
 	"$NAME/guest/system.img" \

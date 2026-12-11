@@ -60,6 +60,7 @@ private struct KernariumMetalSurface: UIViewRepresentable {
 struct KernariumScreen: View {
     @State private var status = "Preparing the runtime…"
     @State private var showStatus = true
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -79,6 +80,11 @@ struct KernariumScreen: View {
             }
         }
         .onAppear(perform: boot)
+        // iOS revokes the GPU within seconds of the app leaving the foreground; the runtime holds
+        // the guest's requests until it is back. A hold before there is a guest is harmless.
+        .onChange(of: scenePhase) { phase in
+            HuskKernariumSetGPUHold(phase == .active ? 0 : 1)
+        }
     }
 
     /// The run blocks for the whole session, so it gets a thread of its own and this screen
