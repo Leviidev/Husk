@@ -398,7 +398,7 @@ struct ContentView: View {
             CGRect(x: $0.center.x - $0.side / 2, y: $0.center.y - $0.side / 2,
                    width: $0.side, height: $0.side)
         }
-        HuskLog.log("home", "opening \(surface.rawValue); origin \(String(describing: origin)); home=\(homeScreen)")
+        HuskLog.log("home", "opening \(surface.id); origin \(String(describing: origin)); home=\(homeScreen)")
         SpringboardScreens.open(surface, origin: origin)
     }
 

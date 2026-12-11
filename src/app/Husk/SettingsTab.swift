@@ -31,6 +31,7 @@ struct SettingsTab: View {
                     }
                     .foregroundStyle(.primary)
                     row(LibrarySettings(), "square.grid.2x2.fill", .blue, "Library", "Your apps and their icons")
+                    row(InstalledAppsSettings(), "square.stack.3d.up.fill", .indigo, "Apps", "Everything installed, and its page")
                     row(DiscoverView(), "sparkle.magnifyingglass", .mint, "Discover", "Find apps in F-Droid and other repositories")
                 } header: {
                     Text("Apps")
@@ -144,6 +145,59 @@ struct SettingsTab: View {
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
+    }
+
+    /// Every app on the phone, as a list. A row opens the app's own page, which is
+    /// where its graphics settings, save data and report live: the work a home-screen
+    /// icon no longer leads to, because a tap there starts the app.
+    private struct InstalledAppsSettings: View {
+        @ObservedObject private var store = TranslationLayerStore.shared
+        @ObservedObject private var host = AndroidHost.shared
+
+        var body: some View {
+            List {
+                Section {
+                    if store.apps.isEmpty {
+                        Text("Nothing installed yet. Add an app from Install an app.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(store.apps) { app in
+                        NavigationLink { GamePage(app: app) } label: {
+                            appRow(.game(app), detail: app.report?.runnerName ?? "Translation Layer")
+                        }
+                    }
+                } header: {
+                    if !store.apps.isEmpty { Text("On the Translation Layer") }
+                } footer: {
+                    Text("Games and apps Husk runs itself, without starting Android.")
+                }
+
+                if !host.packages.isEmpty {
+                    Section("In Android") {
+                        ForEach(host.packages, id: \.name) { package in
+                            NavigationLink { AndroidAppPage(app: package) } label: {
+                                appRow(.app(package), detail: package.category)
+                            }
+                        }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("Apps")
+        }
+
+        private func appRow(_ item: LibraryItem, detail: String?) -> some View {
+            HStack(spacing: 12) {
+                ItemIcon(item: item, size: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title).lineLimit(1)
+                    if let detail, !detail.isEmpty {
+                        Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
+        }
     }
 
     private func row<D: View>(_ destination: D, _ icon: String, _ tint: Color,

@@ -155,7 +155,7 @@ struct SpringboardEntry: Identifiable {
     /// Which of the home screen's own screens is showing. `.husk` is the tab UI
     /// with its tab bar, as Husk looked before 3.5 -- it stays whole, so nothing
     /// that used to be a tap away became unreachable.
-    enum Surface: String, Identifiable, Hashable {
+    enum Surface: Identifiable, Hashable {
         /// The tab UI: Home, Library, Store, Settings, tab bar and all.
         case husk
         /// The Play client, full screen.
@@ -165,8 +165,19 @@ struct SpringboardEntry: Identifiable {
         /// A game's or app's page, pushed from its icon. Its own stack, so a
         /// game opens from the home screen without the tab UI underneath.
         case library
+        /// An app from the translation layer, running: its icon on the home screen
+        /// opens the app itself, with no page about it in between.
+        case game(String)
 
-        var id: String { rawValue }
+        var id: String {
+            switch self {
+            case .husk: return "husk"
+            case .play: return "play"
+            case .settings: return "settings"
+            case .library: return "library"
+            case .game(let id): return "game:" + id
+            }
+        }
     }
 
     /// Android was asked for from its icon while it was still starting: show the
@@ -252,7 +263,17 @@ extension SpringboardState {
     static func open(_ item: LibraryItem) {
         let router = Router.shared
         switch item {
-        case .game, .ps4:
+        case .game(let game):
+            // A home-screen tile opens the app, not a page about it. With JIT off
+            // there is nothing that can open yet, and saying so the way the phone
+            // does beats a tap that does nothing.
+            guard Launcher.jitOn || JITLess.enabled else {
+                SpringboardScreens.alert(title: "Cannot Open App",
+                                         message: "JIT is off, please enable it to open the app.")
+                return
+            }
+            shared.surface = .game(game.id)
+        case .ps4:
             Launcher.play(item) { route in push(route) }
         case .app(let package):
             let host = AndroidHost.shared

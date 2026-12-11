@@ -771,6 +771,7 @@ struct SpringboardRoute: View {
     let surface: SpringboardState.Surface
     @ObservedObject private var router = Router.shared
     @ObservedObject private var incoming = IncomingFiles.shared
+    @ObservedObject private var apps = TranslationLayerStore.shared
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -781,6 +782,8 @@ struct SpringboardRoute: View {
                 SpringboardSurface { SettingsTab() }
             case .library:
                 SpringboardLibrarySurface()
+            case .game(let id):
+                SpringboardGameLaunch(app: apps.apps.first { $0.id == id })
             case .husk:
                 EmptyView()
             }
@@ -826,7 +829,6 @@ private struct HomeExitButton: View {
     }
 }
 
-/// Hosts a `SpringboardRoute` and grows it out of the icon that opened it.
 /// Holds the screen a home-screen icon opened, as a child of the window's root
 /// controller and the last subview of its view.
 ///
@@ -869,7 +871,7 @@ final class SpringboardRouteHost: UIHostingController<SpringboardRouteHostView> 
         container.bringSubviewToFront(view)
         view.layoutIfNeeded()
         grow(from: origin)
-        log(container, event: "open \(surface.rawValue)")
+        log(container, event: "open \(surface.id)")
     }
 
     func hide(in container: UIView?) {
@@ -940,6 +942,38 @@ struct SpringboardRouteHostView: View {
     }
 }
 
+// MARK: - a game, straight from its icon
+
+/// An app opened from its icon: the app's own screen, with nothing between it and
+/// the home screen.
+///
+/// The game is a full-screen cover rather than the host's own content, because the
+/// game screens are written against a presentation: their Close button dismisses
+/// one. When it closes, the person is back on the home screen, not on a page about
+/// the app -- that page is Settings > Apps, for the work the tap is not for.
+private struct SpringboardGameLaunch: View {
+    let app: TLApp?
+    @State private var playing = true
+
+    var body: some View {
+        Color.black.ignoresSafeArea()
+            .onAppear {
+                guard let app else {
+                    HuskLog.log("home", "game is gone; back to the home screen")
+                    SpringboardState.shared.surface = nil
+                    return
+                }
+                HuskLog.log("home", "launching \(app.label) from its icon")
+            }
+            .fullScreenCover(isPresented: $playing, onDismiss: {
+                HuskLog.log("home", "\(app?.label ?? "game") closed; back to the home screen")
+                SpringboardState.shared.surface = nil
+            }) {
+                if let app { TLAttemptView(app: app) } else { Color.clear }
+            }
+    }
+}
+
 // MARK: - showing it
 
 /// The one screen the home screen has open, kept as a subview of the window so
@@ -951,7 +985,7 @@ enum SpringboardScreens {
     static func open(_ surface: SpringboardState.Surface, origin: CGRect?) {
         guard surface != .husk else { return }
         guard let window = keyWindow, let root = window.rootViewController else {
-            HuskLog.log("home", "no window to host \(surface.rawValue)")
+            HuskLog.log("home", "no window to host \(surface.id)")
             return
         }
         let host = existing(root: root) ?? make(root: root)
@@ -963,6 +997,28 @@ enum SpringboardScreens {
     static func close() {
         host?.hide(in: host?.view.superview)
         host = nil
+    }
+
+    /// A system alert, in the phone's own style: one title, one message, one way out.
+    ///
+    /// From the host when a screen it holds is up, so the alert lands above it, and
+    /// from the root otherwise -- while the home screen is showing there is no host
+    /// to present from, and a hidden one has no view of its own on screen.
+    static func alert(title: String, message: String) {
+        guard let window = keyWindow, let root = window.rootViewController else {
+            HuskLog.log("home", "no window for the alert \"\(title)\"")
+            return
+        }
+        var presenter: UIViewController = root
+        if let host = existing(root: root), host.surface != nil {
+            presenter = host
+        } else if let shown = root.presentedViewController, !shown.isBeingDismissed {
+            presenter = shown
+        }
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        HuskLog.log("home", "alert \"\(title)\" from \(type(of: presenter))")
+        presenter.present(alert, animated: true)
     }
 
     private static var keyWindow: UIWindow? {
