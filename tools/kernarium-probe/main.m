@@ -144,13 +144,16 @@ static void saveFrame(void *context, void *buffer) {
         return;
     }
 
-    if (capture > 0) {
-        int result = HuskKernariumMirrorFrames(saveFrame, (__bridge void *)self, 0, (uint32_t)capture);
-        [self say:[NSString stringWithFormat:@"frame mirror: %d", result]];
-    }
-
     MTKView *view = _view;
     CGRect bounds = view.bounds;
+    if (capture > 0) {
+        // A zero width is refused, and the mirror is only ever a second view of the display,
+        // so it is asked for at the display's own width.
+        int result = HuskKernariumMirrorFrames(saveFrame, (__bridge void *)self,
+                                               (uint32_t)(bounds.size.width * view.contentScaleFactor),
+                                               (uint32_t)capture);
+        [self say:[NSString stringWithFormat:@"frame mirror: %d", result]];
+    }
     HuskKernariumRequest request = {
         .releasePath = releasePath.fileSystemRepresentation,
         .dataDiskPath = dataPath.fileSystemRepresentation,
