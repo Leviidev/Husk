@@ -77,16 +77,20 @@ final class QemuRunner: ObservableObject {
     /// True when this session started from a saved machine rather than booting.
     @Published var restoredFromSnapshot = false
 
-    /// Whether this session booted Android from cold instead of restoring.
+    /// Whether the plan this session started from offered the saved machine.
     ///
     /// The automatic save used to run only when no usable snapshot existed, on
     /// the reasoning that there is no point writing over a machine that is
-    /// already saved. A cold boot is where that is wrong: a snapshot this
-    /// machine could not be restored into -- its RAM size does not map here,
-    /// say -- does not describe this session, and leaving it in place would
-    /// quietly discard everything done since. Saving replaces it, and the size
-    /// written beside the save is the size that maps.
-    nonisolated(unsafe) static var coldBooted = false
+    /// already saved. Where that is wrong is a saved machine the plan could not
+    /// use at all -- its RAM size does not map here, say. It describes a machine
+    /// this one is not, and leaving it in place would quietly discard
+    /// everything done since. Saving replaces it, and the size written beside
+    /// that save is the size that maps.
+    ///
+    /// A snapshot the plan did use, whose load then failed, is not that case.
+    /// As far as this code can tell it is intact, and a save over it that
+    /// itself fails would leave nothing, so it is kept.
+    nonisolated(unsafe) static var planOfferedSavedMachine = false
 
     /// Set when this run refused to start rather than attempt a guest that could
     /// not work. The boot screen shows it in place of progress, so a refusal is
@@ -1534,6 +1538,7 @@ final class QemuRunner: ObservableObject {
             plan = adopted
         }
         lastGuestMiB = plan.mib
+        QemuRunner.planOfferedSavedMachine = plan.restores
         // Written before the attempt and confirmed only once qemu_init() returns:
         // a launch that finds an unconfirmed attempt knows that size killed it.
         // Android's alone -- the substrate check has a fixed size and its
@@ -1682,7 +1687,6 @@ final class QemuRunner: ObservableObject {
             ? "restored a saved machine -- Android is already booted"
             : "no saved machine; booting Android from cold")
         QemuRunner.didRestore = restored
-        QemuRunner.coldBooted = !restored
         DispatchQueue.main.async { QemuRunner.shared.restoredFromSnapshot = restored }
         if restored && QemuRunner.glProven {
             // A GL snapshot was necessarily taken with the compositor stopped,
@@ -1832,11 +1836,12 @@ final class QemuRunner: ObservableObject {
                 // evidence attached -- by the rule it should have fired at 165s
                 // in the last session and there is nothing to say what stopped
                 // it.
-                // A snapshot this session could not restore is not a reason to
-                // skip the save: it describes a machine this one is not, and
-                // the session would otherwise be lost when it ends.
+                // A saved machine the plan could not use is not a reason to skip
+                // the save: it describes a machine this one is not, and the
+                // session would otherwise be lost when it ends. One the plan did
+                // use is kept, even if loading it failed.
                 let alreadySaved = QemuRunner.shared.hasUsableSnapshot
-                    && !QemuRunner.coldBooted
+                    && QemuRunner.planOfferedSavedMachine
                 if settled, QemuRunner.autoSaveEnabled, !QemuRunner.snapshotRequested,
                    alreadySaved || !(quietWindows >= 3 || overdue) {
                     HuskLog.log("snap", "not saving yet: quiet=\(quietWindows) "
