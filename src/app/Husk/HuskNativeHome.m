@@ -479,16 +479,25 @@ static UIImage *applicationIcon(NSString *bundleIdentifier, CGFloat scale) {
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     [self scheduleUpdate];
-    if (self.folder.viewIfLoaded && !self.folder.viewIfLoaded.hidden) {
-        UIStatusBarManager *bar = self.view.window.windowScene.statusBarManager;
-        if (bar) {
-            NSString *report = [NSString stringWithFormat:@"hidden=%d style=%ld frame=%@",
-                bar.statusBarHidden, (long)bar.statusBarStyle, NSStringFromCGRect(bar.statusBarFrame)];
-            if (![report isEqualToString:self.lastStatusBarReport]) {
-                self.lastStatusBarReport = report;
-                NSLog(@"Husk native home: iOS status bar %@", report);
-            }
-        }
+    [self reportSystemStatusBarSettled:NO];
+}
+
+- (void)viewSafeAreaInsetsDidChange {
+    [super viewSafeAreaInsetsDidChange];
+    [self reportSystemStatusBarSettled:NO];
+}
+
+- (void)reportSystemStatusBarSettled:(BOOL)settled {
+    if (!self.folder.viewIfLoaded || self.folder.viewIfLoaded.hidden) return;
+    UIWindow *window = self.viewIfLoaded.window;
+    UIStatusBarManager *bar = window.windowScene.statusBarManager;
+    if (!bar) return;
+    NSString *report = [NSString stringWithFormat:@"hidden=%d style=%ld frame=%@ rootPrefersHidden=%d",
+        bar.statusBarHidden, (long)bar.statusBarStyle, NSStringFromCGRect(bar.statusBarFrame),
+        window.rootViewController.prefersStatusBarHidden];
+    if (settled || ![report isEqualToString:self.lastStatusBarReport]) {
+        self.lastStatusBarReport = report;
+        NSLog(@"Husk native home: iOS status bar %@%@", report, settled ? @" (settled)" : @"");
     }
 }
 
@@ -508,6 +517,7 @@ static UIImage *applicationIcon(NSString *bundleIdentifier, CGFloat scale) {
 
 - (void)applyUpdate {
     self.updateScheduled = NO;
+    BOOL wasReady = !self.folder.view.hidden;
     NSArray *pages = self.pendingPages;
     NSArray *dock = self.pendingDock;
     self.pendingPages = nil;
@@ -521,6 +531,12 @@ static UIImage *applicationIcon(NSString *bundleIdentifier, CGFloat scale) {
     self.folder.view.hidden = !ready;
     if (ready) [self.folder.view setNeedsLayout];
     if (self.onReady) self.onReady(ready);
+    if (ready && !wasReady) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            [weakSelf reportSystemStatusBarSettled:YES];
+        });
+    }
 }
 
 - (BOOL)setPages:(NSArray<NSArray<HuskNativeHomeTile *> *> *)pages dock:(NSArray<HuskNativeHomeTile *> *)dock {

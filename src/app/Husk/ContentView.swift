@@ -188,8 +188,6 @@ struct ContentView: View {
 
         }
         .tint(theme.accentColor)
-        .statusBarHidden(!springboardUp || !nativeHomeRequested || nativeHomeReady != true
-                         || booting || showOnboarding || showWhatsNew || confirmAndroid)
         .onChange(of: nativeHomeRequested) { _ in nativeHomeReady = nil }
         .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
             needsAccessibleReplica = Self.assistiveNavigationActive
@@ -332,6 +330,7 @@ struct ContentView: View {
             // foreground is the moment worth re-checking, not first launch.
             if phase == .active { evaluate() }
         }
+        .statusBarHidden(!showsSystemStatusBar)
     }
 
     // MARK: home screen
@@ -342,6 +341,12 @@ struct ContentView: View {
 
     private var nativeHomeRequested: Bool {
         homeScreen && !needsAccessibleReplica && ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 24
+    }
+
+    private var selectsNativeHome: Bool { nativeHomeRequested && nativeHomeReady != false }
+
+    private var showsSystemStatusBar: Bool {
+        springboardUp && selectsNativeHome && !booting && !showOnboarding && !showWhatsNew && !confirmAndroid
     }
 
     private var springboardEntries: [SpringboardEntry] {
@@ -355,27 +360,25 @@ struct ContentView: View {
             + Launcher.byRecent(apps).map(SpringboardEntry.item)
     }
 
-    private var springboardHome: some View {
+    @ViewBuilder private var springboardHome: some View {
         let entries = springboardEntries
         let topInset = ScreenInsets.current.top
-        return ZStack(alignment: .top) {
-            if #available(iOS 16.0, *), nativeHomeRequested, nativeHomeReady != false {
-                Color(red: 0.05, green: 0.06, blue: 0.10)
-                NativeSpringboard(entries: entries, topInset: topInset) { ready in
-                    if nativeHomeRequested, nativeHomeReady != ready {
-                        nativeHomeReady = ready
-                        HuskLog.log("home", ready ? "Apple’s native home is ready" : "Native home unavailable; mounting the replica")
-                    }
+        if #available(iOS 16.0, *), selectsNativeHome {
+            NativeSpringboard(entries: entries, topInset: topInset) { ready in
+                if nativeHomeRequested, nativeHomeReady != ready {
+                    nativeHomeReady = ready
+                    HuskLog.log("home", ready ? "Apple’s native home is ready" : "Native home unavailable; mounting the replica")
                 }
-            } else {
-                SpringboardWallpaper()
-                SpringboardView(entries: entries, topInset: topInset)
-                    .onAppear {
-                        HuskLog.log("home", "SwiftUI home replica mounted: \(entries.count) icons, up=\(springboardUp), home=\(homeScreen)")
-                    }
             }
+            .background(Color(red: 0.05, green: 0.06, blue: 0.10).ignoresSafeArea())
+            .accessibilityIdentifier("springboard")
+        } else {
+            SpringboardView(entries: entries, topInset: topInset)
+                .background { SpringboardWallpaper() }
+                .onAppear {
+                    HuskLog.log("home", "SwiftUI home replica mounted: \(entries.count) icons, up=\(springboardUp), home=\(homeScreen)")
+                }
         }
-        .accessibilityIdentifier("springboard")
     }
 
     /// True while the home screen is the thing on the screen.
