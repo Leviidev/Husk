@@ -763,10 +763,10 @@ enum ScreenInsets {
 /// What a home-screen icon opens, as one view: the Play client, Settings, or a
 /// game's page in a stack of its own.
 ///
-/// Presented rather than drawn as a sibling of the home screen. The home screen
-/// hosts Apple's `SpringBoardHome` in a UIKit controller, and a hosted view can
-/// sit above SwiftUI drawing whatever the sibling order says, so a screen the
-/// person asked for has to be a controller of its own on the window.
+/// Drawn in a controller of its own, put into the window by `SpringboardScreens`.
+/// The home screen hosts Apple's `SpringBoardHome` in a UIKit view, and a hosted
+/// view sits above SwiftUI drawing whatever the sibling order says, so a screen
+/// the person asked for has to be its own view in the window, raised to the front.
 struct SpringboardRoute: View {
     let surface: SpringboardState.Surface
     @ObservedObject private var router = Router.shared
@@ -819,93 +819,93 @@ private struct HomeExitButton: View {
 }
 
 /// Hosts a `SpringboardRoute` and grows it out of the icon that opened it.
-final class SpringboardRouteController: UIHostingController<SpringboardRoute>, UIViewControllerTransitioningDelegate {
+/// Holds the screen a home-screen icon opened, as a child of the window's root
+/// controller and a subview of the window itself.
+///
+/// Not a presentation. UIKit presentation is a state machine with a presenter to
+/// keep alive and a dismissal that can leave the home screen off the window;
+/// subview order is deterministic, and `bringSubviewToFront` is what puts this
+/// above Apple's board and above anything SwiftUI draws.
+final class SpringboardRouteHost: UIHostingController<SpringboardRouteHostView> {
     /// Where the tapped icon is, in window coordinates: what the screen grows out of.
-    let origin: CGRect?
+    var origin: CGRect?
 
-    init(surface: SpringboardState.Surface, origin: CGRect?) {
-        self.origin = origin
-        super.init(rootView: SpringboardRoute(surface: surface))
+    init() {
+        super.init(rootView: SpringboardRouteHostView(state: RouteHostState()))
         view.backgroundColor = UIColor.systemBackground
-        // Not `.fullScreen`: that takes the presenting controller's view off the
-        // window, and coming back from it leaves an empty screen. This keeps the
-        // home screen behind and draws an opaque screen over it.
-        modalPresentationStyle = .overFullScreen
-        transitioningDelegate = self
+        view.isHidden = true
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("SpringboardRouteController is created in code") }
+    required init?(coder: NSCoder) { fatalError("SpringboardRouteHost is created in code") }
 
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        let window = view.window
-        HuskLog.log("home", "surface didAppear: surface=\(rootView.surface.rawValue) "
-            + "window=\(window != nil) frame=\(view.frame) "
-            + "presented=\(String(describing: window?.rootViewController?.presentedViewController.map { type(of: $0) }))")
+    /// SwiftUI redraws the root around the same tap that opened this screen, and a
+    /// redraw can reorder the window's subviews; being last is what keeps this
+    /// visible, so it is re-asserted whenever this lays out.
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard !view.isHidden, let window = view.window, window.subviews.last !== view else { return }
+        window.bringSubviewToFront(view)
     }
 
-    func animationController(forPresented presented: UIViewController, presenting: UIViewController,
-                             source: UIViewController) -> UIViewControllerAnimatedTransitioning? {
-        SpringboardRouteAnimator(origin: origin, presenting: true)
-    }
+    private var state: RouteHostState { rootView.state }
 
-    func animationController(forDismissed dismissed: UIViewController) -> UIViewControllerAnimatedTransitioning? {
-        SpringboardRouteAnimator(origin: origin, presenting: false)
-    }
-}
+    var surface: SpringboardState.Surface? { state.surface }
 
-/// The screen grows out of the icon's own frame and shrinks back into it, the
-/// way an app opens on a phone.
-private final class SpringboardRouteAnimator: NSObject, UIViewControllerAnimatedTransitioning {
-    let origin: CGRect?
-    let presenting: Bool
-
-    init(origin: CGRect?, presenting: Bool) {
+    func show(_ surface: SpringboardState.Surface, origin: CGRect?, in window: UIWindow) {
         self.origin = origin
-        self.presenting = presenting
+        view.frame = window.bounds
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        state.surface = surface
+        view.isHidden = false
+        window.bringSubviewToFront(view)
+        view.layoutIfNeeded()
+        grow(from: origin)
+        log(window, event: "open \(surface.rawValue)")
     }
 
-    func transitionDuration(using context: UIViewControllerContextTransitioning?) -> TimeInterval {
-        presenting ? 0.42 : 0.26
-    }
-
-    func animateTransition(using context: UIViewControllerContextTransitioning) {
-        guard let from = context.view(forKey: .from),
-              let to = context.view(forKey: .to) ?? (presenting ? nil : from) else {
-            context.completeTransition(false)
-            return
+    func hide(in window: UIWindow?) {
+        guard !view.isHidden else { return }
+        let finish = {
+            self.state.surface = nil
+            self.view.isHidden = true
+            self.view.transform = .identity
+            self.view.alpha = 1
+            if let window { self.log(window, event: "closed") }
         }
-        let container = context.containerView
-        let final = presenting ? context.finalFrame(for: context.viewController(forKey: .to)!) : from.frame
-        to.frame = final
+        UIView.animate(withDuration: 0.24, delay: 0, options: .curveEaseIn) {
+            self.shrinkToOrigin()
+            self.view.alpha = 0
+        } completion: { _ in finish() }
+    }
 
-        if presenting {
-            container.addSubview(to)
-            to.transform = startTransform(in: final)
-            to.alpha = 0.4
-            UIView.animate(withDuration: transitionDuration(using: context), delay: 0,
-                           usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
-                           options: .curveEaseOut) {
-                to.transform = .identity
-                to.alpha = 1
-            } completion: { _ in
-                context.completeTransition(!context.transitionWasCancelled)
-            }
-        } else {
-            UIView.animate(withDuration: transitionDuration(using: context), delay: 0, options: .curveEaseIn) {
-                to.transform = self.startTransform(in: final)
-                to.alpha = 0
-            } completion: { _ in
-                to.transform = .identity
-                if context.transitionWasCancelled { to.alpha = 1 }
-                context.completeTransition(!context.transitionWasCancelled)
-            }
+    /// A line per change naming every fact that decides whether this is on top.
+    func log(_ window: UIWindow, event: String) {
+        HuskLog.log("home", "route host \(event): window=\(view.window != nil) frame=\(view.frame) "
+            + "hidden=\(view.isHidden) subviews=\(window.subviews.count) "
+            + "front=\(window.subviews.last === view)")
+    }
+
+    private func grow(from origin: CGRect?) {
+        guard view.bounds.width > 0 else { return }
+        let start = transform(into: origin)
+        view.transform = start
+        view.alpha = 0.4
+        UIView.animate(withDuration: 0.42, delay: 0, usingSpringWithDamping: 0.9,
+                       initialSpringVelocity: 0, options: .curveEaseOut) {
+            self.view.transform = .identity
+            self.view.alpha = 1
         }
     }
 
-    /// How small the screen starts: the icon's side against the screen's width.
-    private func startTransform(in bounds: CGRect) -> CGAffineTransform {
+    private func shrinkToOrigin() {
+        view.transform = transform(into: origin)
+    }
+
+    /// How small the screen starts: the icon's side against the screen's width,
+    /// placed where the icon is.
+    private func transform(into origin: CGRect?) -> CGAffineTransform {
+        let bounds = view.bounds
         guard let origin, bounds.width > 0, origin.width > 0 else {
             return CGAffineTransform(scaleX: 0.9, y: 0.9)
         }
@@ -915,86 +915,68 @@ private final class SpringboardRouteAnimator: NSObject, UIViewControllerAnimated
     }
 }
 
-// MARK: - presenting it
+/// What the host is showing: nothing while the home screen is in front.
+final class RouteHostState: ObservableObject {
+    @Published var surface: SpringboardState.Surface?
+}
 
-/// The one screen the home screen has open, presented on the window's own root
-/// controller so nothing in the app can draw over it.
+struct SpringboardRouteHostView: View {
+    @ObservedObject var state: RouteHostState
+
+    var body: some View {
+        if let surface = state.surface {
+            SpringboardRoute(surface: surface)
+        } else {
+            Color.clear
+        }
+    }
+}
+
+// MARK: - showing it
+
+/// The one screen the home screen has open, kept as a subview of the window so
+/// nothing in the app can draw over it.
 @MainActor
-enum SpringboardModal {
-    private static weak var shown: SpringboardRouteController?
-    /// The screen this app has open, so the same request arriving twice — a
-    /// published value re-emitted to a fresh subscription, say — opens one screen.
-    private static var openSurface: SpringboardState.Surface?
+enum SpringboardScreens {
+    private static weak var host: SpringboardRouteHost?
 
-    static func present(_ surface: SpringboardState.Surface, origin: CGRect?) {
-        guard surface != .husk, openSurface != surface else { return }
-        openSurface = surface
-        // Outside the state update that asked for it: UIKit refuses a presentation
-        // that starts mid-transition.
-        DispatchQueue.main.async {
-            guard openSurface == surface else { return }
-            guard let root = presenter() else {
-                HuskLog.log("home", "no root controller to present \(surface.rawValue)")
-                return
-            }
-            log(root, phase: "before")
-            let show = {
-                let controller = SpringboardRouteController(surface: surface, origin: origin)
-                shown = controller
-                HuskLog.log("home", "present \(surface.rawValue) on \(type(of: root)) origin=\(String(describing: origin))")
-                root.present(controller, animated: true) {
-                    HuskLog.log("home", "presented \(surface.rawValue); presented=\(root.presentedViewController != nil)")
-                    log(root, phase: "after")
-                }
-            }
-            if root.presentedViewController != nil {
-                HuskLog.log("home", "replacing \(type(of: root.presentedViewController!)) with \(surface.rawValue)")
-                root.dismiss(animated: false, completion: show)
-            } else {
-                show()
-            }
+    static func open(_ surface: SpringboardState.Surface, origin: CGRect?) {
+        guard surface != .husk else { return }
+        guard let window = keyWindow, let root = window.rootViewController else {
+            HuskLog.log("home", "no window to host \(surface.rawValue)")
+            return
         }
+        let host = existing(in: window, root: root) ?? make(in: window, root: root)
+        guard let host else { return }
+        self.host = host
+        host.show(surface, origin: origin, in: window)
     }
 
-    static func dismiss() {
-        guard openSurface != nil else { return }
-        openSurface = nil
-        DispatchQueue.main.async {
-            guard let root = presenter() else {
-                shown = nil
-                return
-            }
-            guard let presented = root.presentedViewController as? SpringboardRouteController else {
-                HuskLog.log("home", "nothing presented to dismiss")
-                shown = nil
-                return
-            }
-            HuskLog.log("home", "dismiss \(presented.rootView.surface.rawValue)")
-            root.dismiss(animated: true) {
-                HuskLog.log("home", "dismissed; root view on window=\(root.viewIfLoaded?.window != nil) "
-                    + "root=\(type(of: root))")
-            }
-            shown = nil
-        }
+    static func close() {
+        host?.hide(in: host?.view.window)
+        host = nil
     }
 
-    /// One line naming the state a presentation lands in: whichever of these is
-    /// false is why UIKit would drop it.
-    private static func log(_ root: UIViewController, phase: String) {
-        HuskLog.log("home", "presenter \(phase): window=\(root.viewIfLoaded?.window != nil) "
-            + "presented=\(String(describing: root.presentedViewController.map { type(of: $0) })) "
-            + "beingPresented=\(root.isBeingPresented) beingDismissed=\(root.isBeingDismissed)")
-    }
-
-    /// The controller a presentation can land on: the window's root, or whatever
-    /// is already presented from it.
-    private static func presenter() -> UIViewController? {
+    private static var keyWindow: UIWindow? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first
-        var root = window?.rootViewController
-        while let presented = root?.presentedViewController, !(presented is SpringboardRouteController) {
-            root = presented
-        }
-        return root
+        return scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first
+    }
+
+    private static func existing(in window: UIWindow, root: UIViewController) -> SpringboardRouteHost? {
+        if let host, host.parent === root, host.view.window === window { return host }
+        if let found = root.children.compactMap({ $0 as? SpringboardRouteHost }).first,
+           found.view.window === window { return found }
+        return nil
+    }
+
+    private static func make(in window: UIWindow, root: UIViewController) -> SpringboardRouteHost? {
+        let host = SpringboardRouteHost()
+        root.addChild(host)
+        host.view.frame = window.bounds
+        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        window.addSubview(host.view)
+        host.didMove(toParent: root)
+        HuskLog.log("home", "route host added to window; subviews=\(window.subviews.count)")
+        return host
     }
 }

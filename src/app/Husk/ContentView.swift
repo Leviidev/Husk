@@ -390,15 +390,15 @@ struct ContentView: View {
 
     private func transition(to surface: SpringboardState.Surface?) {
         guard let surface else {
-            SpringboardModal.dismiss()
+            SpringboardScreens.close()
             return
         }
         let origin = springboard.launchOrigin.map {
             CGRect(x: $0.center.x - $0.side / 2, y: $0.center.y - $0.side / 2,
                    width: $0.side, height: $0.side)
         }
-        HuskLog.log("home", "presenting \(surface.rawValue); origin \(String(describing: origin)); home=\(homeScreen)")
-        SpringboardModal.present(surface, origin: origin)
+        HuskLog.log("home", "opening \(surface.rawValue); origin \(String(describing: origin)); home=\(homeScreen)")
+        SpringboardScreens.open(surface, origin: origin)
     }
 
     /// Back to the home screen, as the home indicator does on a phone.
