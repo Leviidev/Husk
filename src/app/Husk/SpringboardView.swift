@@ -769,6 +769,7 @@ enum ScreenInsets {
 /// person asked for has to be a controller of its own on the window.
 struct SpringboardRoute: View {
     let surface: SpringboardState.Surface
+    @ObservedObject private var router = Router.shared
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -784,6 +785,14 @@ struct SpringboardRoute: View {
             }
             HomeExitButton()
         }
+        // A sheet belongs to the screen that asks for it: presented from the app
+        // root it would land behind this full-screen controller.
+        // The root stands down for these same flags while this screen exists, so
+        // only one of them presents and it presents from here.
+        .sheet(isPresented: $router.showFiles) { FilesTab() }
+        .sheet(isPresented: $router.showDownloads) { DownloadsTab() }
+        .sheet(isPresented: $router.showProfile) { ProfileView() }
+        .sheet(isPresented: $router.showImport) { ImportView() }
     }
 }
 
@@ -817,7 +826,11 @@ final class SpringboardRouteController: UIHostingController<SpringboardRoute>, U
     init(surface: SpringboardState.Surface, origin: CGRect?) {
         self.origin = origin
         super.init(rootView: SpringboardRoute(surface: surface))
-        modalPresentationStyle = .fullScreen
+        view.backgroundColor = UIColor.systemBackground
+        // Not `.fullScreen`: that takes the presenting controller's view off the
+        // window, and coming back from it leaves an empty screen. This keeps the
+        // home screen behind and draws an opaque screen over it.
+        modalPresentationStyle = .overFullScreen
         transitioningDelegate = self
     }
 
@@ -937,7 +950,10 @@ enum SpringboardModal {
             return
         }
         HuskLog.log("home", "dismiss \(presented.rootView.surface.rawValue)")
-        root.dismiss(animated: true)
+        root.dismiss(animated: true) {
+            HuskLog.log("home", "dismissed; root view on window=\(root.viewIfLoaded?.window != nil) "
+                + "root=\(type(of: root))")
+        }
         shown = nil
     }
 

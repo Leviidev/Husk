@@ -229,10 +229,11 @@ struct ContentView: View {
         }
         .task { await updates.check() }
         .task { await CompatibilityStore.shared.refresh() }
-        .sheet(isPresented: $router.showFiles) { FilesTab() }
-        .sheet(isPresented: $router.showDownloads) { DownloadsTab() }
-        .sheet(isPresented: $router.showProfile) { ProfileView() }
-        .sheet(isPresented: $router.showImport) { ImportView() }
+        // While a screen opened from an icon is up, it presents these itself.
+        .sheet(isPresented: rootSheet($router.showFiles)) { FilesTab() }
+        .sheet(isPresented: rootSheet($router.showDownloads)) { DownloadsTab() }
+        .sheet(isPresented: rootSheet($router.showProfile)) { ProfileView() }
+        .sheet(isPresented: rootSheet($router.showImport)) { ImportView() }
         .task { await Account.shared.refresh() }
         // Pictures for the apps here: read the index on launch and whenever the set of apps changes.
         .task(id: showcasePackages) { showcase.refresh(for: showcasePackages) }
@@ -381,6 +382,12 @@ struct ContentView: View {
     /// The handoff for a translation-layer game is the page's own start
     /// (`GamePage.play`): a launch splash that stays up until the game's surface is
     /// ready belongs there, between this zoom and the game's first frame.
+    /// A sheet the root only presents when the home screen is the top level: a
+    /// surface presented on the window takes these over.
+    private func rootSheet(_ flag: Binding<Bool>) -> Binding<Bool> {
+        Binding(get: { flag.wrappedValue && springboard.surface == nil }, set: { flag.wrappedValue = $0 })
+    }
+
     private func transition(to surface: SpringboardState.Surface?) {
         guard let surface else {
             SpringboardModal.dismiss()
