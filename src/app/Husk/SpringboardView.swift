@@ -637,6 +637,13 @@ struct SpringboardSurface<Content: View>: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Console.page.ignoresSafeArea())
+            .background(
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { HuskLog.log("home", "surface on screen at \(geo.frame(in: .global))") }
+                        .onDisappear { HuskLog.log("home", "surface left the screen") }
+                }
+            )
     }
 }
 
