@@ -122,9 +122,8 @@ struct AppDiagnosis: Identifiable, Equatable {
             return AppDiagnosis(kind: .outOfAddressSpace, title: String(localized: "Out of address space"),
                                 detail: String(localized: """
                                         The game ran out of address space, not memory: iOS refused to set aside more addresses for it. An app \
-                                        without the extended virtual addressing entitlement gets only a few GB of addresses, and installs \
-                                        re-signed with your own Apple account or team often lose that entitlement. Install Husk with it kept, \
-                                        then start the game again.
+                                        without the extended virtual addressing entitlement gets only a few GB of addresses. Close Husk \
+                                        completely, then reopen it and start only this game. If it still fails, the game may not fit on this device.
                                         """),
                                 evidence: lines[i] + "\n" + oom)
         }
