@@ -30,7 +30,8 @@ struct NativeSpringboard: View {
             let capacity = rows * Springboard.Metrics.columns
 
             if let native, native.revision == key {
-                let pages = [native.systemTiles] + SpringboardPager.chunks(native.tiles, size: capacity)
+                let systemPages = native.systemTiles.isEmpty ? [] : [native.systemTiles]
+                let pages = systemPages + SpringboardPager.chunks(native.tiles, size: capacity)
                 NativeFolder(board: native, capacity: capacity, pages: pages, onReady: onReady,
                              open: { id, frame in
                                  if let app = SystemHomeApp.allCases.first(where: { $0.id == id }) {
