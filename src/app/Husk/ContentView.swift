@@ -300,7 +300,10 @@ struct ContentView: View {
             router.home = []
         }
         // The home screen's screens grow out of their icons and shrink back.
-        .onChange(of: springboard.surface) { transition(to: $0) }
+        // A published change rather than `.onChange`: the home renderer rebuilds
+        // this branch as the renderer settles, and an identity change makes
+        // `.onChange` drop the comparison, which is how a tap could open nothing.
+        .onReceive(springboard.$surface.removeDuplicates()) { transition(to: $0) }
         .onChange(of: host.busy) { _ in incoming.installForAndroidIfReady() }
         .sheet(isPresented: $jit.showSetup) { JITSetupFlow() }
         // The built-in helper attaches while Husk stays in the foreground, so
@@ -413,7 +416,7 @@ struct ContentView: View {
     /// ready belongs there, between this zoom and the game's first frame.
     private func transition(to surface: SpringboardState.Surface?) {
         if let surface {
-            HuskLog.log("home", "presenting \(surface.rawValue); origin \(String(describing: springboard.launchOrigin))")
+            HuskLog.log("home", "presenting \(surface.rawValue); origin \(String(describing: springboard.launchOrigin)); up=\(springboardUp) home=\(homeScreen)")
             surfaceGeneration += 1
             let bounds = ScreenBounds.current
             if let origin = springboard.launchOrigin, bounds.width > 0 {

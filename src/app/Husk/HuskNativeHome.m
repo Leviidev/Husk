@@ -162,40 +162,9 @@ static id titleAtLocation(id icon, SEL selector, id location) {
 }
 
 static BOOL tileIsAvailable(id icon, SEL selector) { return YES; }
-/// Where an icon's view is, so a launch can grow out of the tile that was tapped.
-static UIView *viewForIcon(UIView *root, id icon) {
-    id candidate = [root respondsToSelector:@selector(icon)] ? [(id)root icon] : nil;
-    if (candidate == icon) return root;
-    for (UIView *child in root.subviews) {
-        UIView *match = viewForIcon(child, icon);
-        if (match) return match;
-    }
-    return nil;
-}
-
-static void launchTile(id icon, SEL selector, id location, id context, BOOL performs) {
-    HuskNativeHomeTile *tile = objc_getAssociatedObject(icon, &tileKey);
-    HuskWeakHome *owner = tile ? objc_getAssociatedObject(icon, &tileHomeKey) : nil;
-    HuskNativeHomeController *home = owner.home;
-    if (!tile || !home) {
-        NSLog(@"Husk native home: launch of an icon Husk does not own");
-        return;
-    }
-    UIView *view = viewForIcon(home.view, icon);
-    CGRect frame = view ? [view convertRect:view.bounds toView:nil] : CGRectZero;
-    NSLog(@"Husk native home: %@ launch %@ frame %@", performs ? @"perform" : @"view", tile.identifier,
-          NSStringFromCGRect(frame));
-    [home openTile:tile frame:frame];
-}
-
-static BOOL performLaunchOfTile(id icon, SEL selector, id location, id context) {
-    launchTile(icon, selector, location, context, YES);
-    return YES;
-}
-
-static void viewLaunchOfTile(id icon, SEL selector, id location, id context) {
-    launchTile(icon, selector, location, context, NO);
-}
+/// An icon reports that it cannot start an installed app itself; the tap is
+/// routed by the manager delegate below, which is where it already arrives.
+static BOOL tileCannotLaunch(id icon, SEL selector, id location, id context) { return NO; }
 
 static CALayer *layerForTile(id icon, SEL selector, HuskIconImageInfo info, id traits, id context, NSUInteger options) {
     UIImage *image = [objc_getAssociatedObject(icon, &tileKey) artwork];
@@ -205,19 +174,6 @@ static CALayer *layerForTile(id icon, SEL selector, HuskIconImageInfo info, id t
     layer.contentsGravity = kCAGravityResizeAspectFill;
     layer.frame = (CGRect){CGPointZero, info.size};
     return layer;
-}
-
-/// The same launch funnel, reached through the icon manager: it is the icon
-/// model's delegate, so a tap Apple hands to the model arrives here.
-static void launchIconFromModel(id manager, SEL selector, id model, id icon, id location, id context) {
-    HuskNativeHomeTile *tile = objc_getAssociatedObject(icon, &tileKey);
-    HuskWeakHome *owner = tile ? objc_getAssociatedObject(icon, &tileHomeKey) : nil;
-    if (tile && owner.home) {
-        [owner.home openTile:tile frame:CGRectZero];
-        return;
-    }
-    struct objc_super parent = { manager, class_getSuperclass(managerClass) };
-    ((void (*)(struct objc_super *, SEL, id, id, id, id))objc_msgSendSuper)(&parent, selector, model, icon, location, context);
 }
 
 static void openTile(id manager, SEL selector, UIView *view) {
@@ -282,19 +238,6 @@ static BOOL addOverride(Class child, Class base, NSString *name, const char *enc
         return NO;
     }
     return YES;
-}
-
-/// An override Apple may simply not have on this OS. Its absence is fine and is
-/// reported; a signature that changed shape is not, because the compiled
-/// callback would then be called with arguments it does not understand.
-static BOOL addOptionalOverrideForExisting(Class child, Class base, NSString *name, const char *encoding, IMP imp) {
-    SEL selector = NSSelectorFromString(name);
-    Method method = class_getInstanceMethod(base, selector);
-    if (!method) {
-        NSLog(@"Husk native home: %@ is absent from %@", name, NSStringFromClass(base));
-        return YES;
-    }
-    return addOverride(child, base, name, encoding, imp);
 }
 
 static BOOL managerIsEditing(id manager) {
@@ -402,13 +345,9 @@ static BOOL loadNativeHome(void) {
         !addOverride(tile, baseTile, @"displayNameForLocation:", "@24@0:8@16", (IMP)titleAtLocation) ||
         !addOverride(tile, baseTile, @"hasIconImage", "B16@0:8", (IMP)tileIsAvailable) ||
         !addOverride(tile, baseTile, @"isLaunchEnabled", "B16@0:8", (IMP)tileIsAvailable) ||
-        !addOverride(tile, baseTile, @"performLaunchFromLocation:context:", "B32@0:8@16@24", (IMP)performLaunchOfTile) ||
+        !addOverride(tile, baseTile, @"performLaunchFromLocation:context:", "B32@0:8@16@24", (IMP)tileCannotLaunch) ||
         !addOverride(tile, baseTile, @"makeIconLayerNativelyOrFromImageIfNecessaryWithInfo:traitCollection:context:options:",
                      "@72@0:8{SBIconImageInfo={CGSize=dd}dd}16@48@56Q64", (IMP)layerForTile) ||
-        !addOptionalOverrideForExisting(manager, baseManager, @"iconModel:launchIcon:fromLocation:context:",
-                                        "v48@0:8@16@24@32@40", (IMP)launchIconFromModel) ||
-        !addOptionalOverrideForExisting(tile, baseTile, @"launchFromLocation:context:",
-                                        "v32@0:8@16@24", (IMP)viewLaunchOfTile) ||
         !addOverride(manager, baseManager, @"iconTapped:", "v24@0:8@16", (IMP)openTile) ||
         !addOverride(manager, baseManager, @"iconTapped:modifierFlags:", "v32@0:8@16q24", (IMP)openTileWithModifiers) ||
         !addOverride(manager, baseManager, @"contextMenuDelegateForIconView:", "@24@0:8@16", (IMP)menuForTile) ||
