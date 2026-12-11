@@ -2,6 +2,18 @@
 import Foundation
 import os
 
+/// Why Android could not be started, in words the person can act on.
+///
+/// A guest start has two ways to end honestly: it runs, or it refuses with a
+/// reason. This is the second. It exists because the alternative -- attempting
+/// a mapping that cannot be made -- dies inside qemu_init() before QEMU prints
+/// anything, which reaches the person as a boot screen that never finishes.
+struct QemuStartRefusal: Identifiable, Equatable {
+    let title: String
+    let detail: String
+    var id: String { title + "\u{1}" + detail }
+}
+
 /// Runs QEMU inside this process on a dedicated thread.
 ///
 /// iOS does not let an app spawn processes, so QEMU cannot be a child the way it
@@ -64,6 +76,11 @@ final class QemuRunner: ObservableObject {
 
     /// True when this session started from a saved machine rather than booting.
     @Published var restoredFromSnapshot = false
+
+    /// Set when this run refused to start rather than attempt a guest that could
+    /// not work. The boot screen shows it in place of progress, so a refusal is
+    /// a message rather than a bar that never fills.
+    @Published var startRefusal: QemuStartRefusal?
 
     /// True while the machine is being written to disk.
     @Published var isSavingState = false
@@ -218,7 +235,7 @@ final class QemuRunner: ObservableObject {
     /// This exact command line was validated on the host under TCG before ever
     /// being run on device: the kernel reaches userspace, virtio-gpu registers
     /// fb0, and the virtio tablet and keyboard both enumerate.
-    private func phase0Arguments() -> [String] {
+    private func phase0Arguments(_ plan: GuestRamPlan) -> [String] {
         let bundle = Bundle.main.bundlePath
 
         return [
@@ -226,7 +243,7 @@ final class QemuRunner: ObservableObject {
             "-M", "virt",
             "-cpu", "cortex-a72",
             "-smp", "4",
-            "-m", "1024",
+            "-m", "\(plan.mib)",
 
             // tb-size is the whole JIT budget for the session. StikDebug detaches
             // after startup and a second allocation is impossible, so this has to
@@ -775,42 +792,62 @@ final class QemuRunner: ObservableObject {
         return Int(t.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// Largest of `candidates` that can actually be mapped the way QEMU maps it.
+    /// Whether a block of `mib` maps and takes a write, in the shape QEMU will
+    /// map it this run: MAP_SHARED over the RAM file when it is given one, and
+    /// anonymous memory when it is not.
     ///
-    /// Not a PROT_NONE reservation. QEMU creates the file, extends it to the
-    /// full size, maps it MAP_SHARED read/write and then writes to it, so this
-    /// does exactly that and touches both the first and last page. A reservation
-    /// that succeeds where the real mapping fails is worse than no check at all,
-    /// because it produces confidence and then a crash.
-    private func largestMappableMiB(_ candidates: [Int]) -> Int? {
-        for mib in candidates {
-            let bytes = off_t(mib) * 1024 * 1024
-            let fd = open(guestRamPath, O_RDWR | O_CREAT, 0o600)
-            if fd < 0 {
-                HuskLog.log("qemu", "RAM file check: cannot open (errno \(errno))")
-                return nil
+    /// The two are asked separately because they are different mappings, and an
+    /// answer about one says nothing about the other. Both fail the same way
+    /// when the process has too few addresses to spare -- mmap returns ENOMEM --
+    /// which is what an install signed without the extended-virtual-addressing
+    /// entitlement produces, and what this is here to catch.
+    ///
+    /// Not a PROT_NONE reservation. QEMU extends the file to the full size,
+    /// maps it read/write and then writes to it, so this does exactly that and
+    /// touches both the first and last page. A reservation that succeeds where
+    /// the real mapping fails is worse than no check at all, because it
+    /// produces confidence and then a crash.
+    private func mapsGuestRam(_ mib: Int, fileBacked: Bool) -> Bool {
+        let bytes = size_t(mib) * 1024 * 1024
+        let fd = fileBacked ? open(guestRamPath, O_RDWR | O_CREAT, 0o600) : -1
+        if fileBacked {
+            guard fd >= 0 else {
+                HuskLog.log("qemu", "RAM check: cannot open \(guestRamPath) "
+                                  + "(errno \(errno))")
+                return false
             }
-            defer { close(fd) }
+            guard ftruncate(fd, off_t(bytes)) == 0 else {
+                HuskLog.log("qemu", "RAM check: \(mib) MiB cannot be allocated on disk "
+                                  + "(errno \(errno))")
+                close(fd)
+                return false
+            }
+        }
+        defer { if fileBacked { close(fd) } }
 
-            guard ftruncate(fd, bytes) == 0 else {
-                HuskLog.log("qemu", "RAM file check: \(mib) MiB cannot be allocated "
-                                  + "on disk (errno \(errno)); trying smaller")
-                continue
-            }
-            guard let p = mmap(nil, size_t(bytes), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0),
-                  p != MAP_FAILED else {
-                HuskLog.log("qemu", "RAM file check: \(mib) MiB maps no better than "
-                                  + "QEMU would (errno \(errno)); trying smaller")
-                continue
-            }
+        let flags = fileBacked ? MAP_SHARED : MAP_PRIVATE | MAP_ANON
+        guard let p = mmap(nil, bytes, PROT_READ | PROT_WRITE, flags, fd, 0),
+              p != MAP_FAILED else {
+            HuskLog.log("qemu", "RAM check: \(mib) MiB does not map "
+                              + (fileBacked ? "over the RAM file" : "as anonymous memory")
+                              + " (errno \(errno))")
+            return false
+        }
 
-            // Touch both ends: a mapping can be handed back and still fail on
-            // first write if the backing store cannot honour it.
-            let bytesPtr = p.assumingMemoryBound(to: UInt8.self)
-            bytesPtr[0] = 0
-            bytesPtr[Int(bytes) - 1] = 0
-            munmap(p, size_t(bytes))
-            HuskLog.log("qemu", "RAM file check: \(mib) MiB maps and writes cleanly")
+        // Touch both ends: a mapping can be handed back and still fail on first
+        // write if the backing store cannot honour it.
+        let bytesPtr = p.assumingMemoryBound(to: UInt8.self)
+        bytesPtr[0] = 0
+        bytesPtr[bytes - 1] = 0
+        munmap(p, bytes)
+        HuskLog.log("qemu", "RAM check: \(mib) MiB maps and writes cleanly "
+                          + (fileBacked ? "over the RAM file" : "as anonymous memory"))
+        return true
+    }
+
+    /// The largest of `candidates` -- offered largest first -- that maps.
+    private func largestMappableMiB(_ candidates: [Int], fileBacked: Bool) -> Int? {
+        for mib in candidates where mapsGuestRam(mib, fileBacked: fileBacked) {
             return mib
         }
         return nil
@@ -916,40 +953,141 @@ final class QemuRunner: ObservableObject {
                                             : GuestImage.defaultSmp
     }
 
-    private func guestMemoryMiB() -> Int {
-        // Same reasoning as the resolution: the shipped snapshot was saved with
-        // exactly this much RAM, and QEMU rejects a restore that differs by a
-        // byte. No probing, no stepping down -- this number or nothing.
-        if GuestImage.shared.hasShippedSnapshot {
-            let mib = GuestImage.shared.snapshotPins.mib
-            QemuRunner.shared.lastGuestMiB = mib
-            HuskLog.log("qemu", "using the shipped snapshot: guest pinned to \(mib) MiB")
-            return mib
+    // MARK: - Guest RAM
+
+    /// How much RAM the guest is given this run, and where that number came from.
+    private struct GuestRamPlan {
+        enum Origin {
+            /// The snapshot that ships with the app, which pins the size it was
+            /// saved at.
+            case shippedSnapshot
+            /// A machine saved on this device, which pins its own size too.
+            case localSnapshot
+            /// Nothing to restore, so the size is chosen from scratch.
+            case coldStart
+        }
+        let mib: Int
+        let origin: Origin
+        /// Whether this run may load the saved machine. False whenever the size
+        /// it needs could not be mapped.
+        var restores: Bool { origin != .coldStart }
+    }
+
+    /// Why Android cannot be started at all, in words that say what to do.
+    private struct GuestRamRefusal {
+        let title: String
+        let detail: String
+    }
+
+    private enum GuestRamOutcome {
+        case plan(GuestRamPlan)
+        case refuse(GuestRamRefusal)
+    }
+
+    /// The one decision about guest RAM: how many MiB, and whether the saved
+    /// machine can be restored into them.
+    ///
+    /// Every start path asks this, and none of them picks a size for itself.
+    /// That is the whole point. There are three paths -- a cold boot, a relaunch
+    /// that restores a machine saved on this device, and the first boot after a
+    /// shipped snapshot is installed -- and they used to answer the question
+    /// three different ways, two of them by trusting a number rather than the
+    /// probe. On a device signed without the extended-virtual-addressing
+    /// entitlement that reads as a boot that never starts: mmap refuses the RAM
+    /// block, QEMU dies inside qemu_init() before printing anything, and the
+    /// only sign of it is a black screen.
+    ///
+    /// So the probe goes first, doing the same mapping QEMU will do, and its
+    /// answer is the size. A restore is the one case where the size is not ours
+    /// to choose: QEMU will not load a snapshot into a machine of a different
+    /// shape, so the saved size is asked for exactly and either maps or does
+    /// not. When it does not, the machine cannot be restored and the next best
+    /// thing is the largest guest that does map -- a locally saved machine is
+    /// forgotten and this run becomes a cold boot. When nothing big enough maps,
+    /// refuse out loud instead of starting a guest that is certain to die.
+    private func guestRamPlan() -> GuestRamOutcome {
+        // The Alpine substrate check is a separate, fixed-size machine: 1024 MiB,
+        // anonymous memory, no disks and no snapshot. Fixed rather than
+        // budgeted, but probed like everything else, because a mapping that
+        // cannot be made is a guest that cannot start whichever guest it is.
+        if profile == .phase0Alpine {
+            let mib = 1024
+            guard mapsGuestRam(mib, fileBacked: false) else {
+                return .refuse(GuestRamRefusal(
+                    title: "Not enough address space for the guest",
+                    detail: "Husk could not map \(mib) MiB of guest memory for the Alpine "
+                          + "substrate check. iOS gives an app without the extended virtual "
+                          + "addressing entitlement only a few GB of addresses, and an "
+                          + "install re-signed with your own Apple account or team often "
+                          + "loses it. Install Husk with that entitlement kept, then try "
+                          + "again. Settings › Performance shows whether this install has "
+                          + "it."))
+            }
+            return .plan(GuestRamPlan(mib: mib, origin: .coldStart))
         }
 
-        // A snapshot pins the size. Restoring into a differently sized machine
-        // does not work, and the adaptive budget below is derived from
-        // os_proc_available_memory(), which moves with whatever else the phone
-        // is doing.
-        // A snapshot from a differently shaped machine is not restorable, and
-        // the memory backend is part of that shape. Retire it rather than
-        // discover the mismatch inside load_snapshot.
+        if let saved = restoreSizeMiB() {
+            if mapsGuestRam(saved.mib, fileBacked: ramFileReady) {
+                HuskLog.log("qemu", "restoring the \(saved.what) machine at "
+                                  + "\(saved.mib) MiB, which maps in this process")
+                return .plan(GuestRamPlan(mib: saved.mib, origin: saved.origin))
+            }
+            HuskLog.log("qemu", "the \(saved.what) machine needs \(saved.mib) MiB of guest "
+                              + "RAM and this process cannot map it; booting cold rather "
+                              + "than attempting a restore that would fail")
+            if saved.origin == .localSnapshot {
+                // Ours to forget: only the stamps are removed, and the next save
+                // overwrites the snapshot they described.
+                try? FileManager.default.removeItem(atPath: snapshotSizePath)
+            }
+            // The shipped snapshot's pins are neither ours to remove nor wrong:
+            // the machine exists and is restorable on a device with the
+            // addresses for it. This launch does not have them, so it boots the
+            // same disks from cold at a size that maps.
+        }
+        return coldGuestRamPlan()
+    }
+
+    /// The saved machine this run could restore into, and the RAM it pins.
+    ///
+    /// Nil when there is none, and nil when the one on disk was saved by a
+    /// different machine shape: the memory backend is part of that shape, and
+    /// finding the mismatch inside load_snapshot is far worse than not trying.
+    private func restoreSizeMiB() -> (mib: Int, origin: GuestRamPlan.Origin, what: String)? {
         let priorStrategy = try? String(contentsOfFile: memoryStrategyPath, encoding: .utf8)
         let strategyChanged = priorStrategy?.trimmingCharacters(in: .whitespacesAndNewlines)
             != QemuRunner.memoryStrategy
-        if strategyChanged, FileManager.default.fileExists(atPath: snapshotSizePath) {
-            HuskLog.log("qemu", "memory layout changed to \(QemuRunner.memoryStrategy); "
-                              + "retiring the old snapshot, so this boot is a cold one")
-            try? FileManager.default.removeItem(atPath: snapshotSizePath)
+        if strategyChanged {
+            // A snapshot from a differently shaped machine is not restorable.
+            // Retire it rather than discover the mismatch inside load_snapshot.
+            if FileManager.default.fileExists(atPath: snapshotSizePath) {
+                HuskLog.log("qemu", "memory layout changed to \(QemuRunner.memoryStrategy); "
+                                  + "retiring the old snapshot, so this boot is a cold one")
+                try? FileManager.default.removeItem(atPath: snapshotSizePath)
+            }
+        } else if let recorded = try? String(contentsOfFile: snapshotSizePath, encoding: .utf8),
+                  let mib = Int(recorded.trimmingCharacters(in: .whitespacesAndNewlines)), mib > 0 {
+            // A machine saved here records the size it was saved at, because the
+            // budget a cold boot computes moves with whatever else the phone is
+            // doing and a restore cannot follow it. This is asked before the
+            // shipped pins because a save overwrites the shipped machine in the
+            // same qcow2 -- the size written beside that save is the size the
+            // snapshot on disk actually has.
+            return (mib, .localSnapshot, snapshotDisplay ?? "sw")
         }
 
-        if !strategyChanged,
-           let recorded = try? String(contentsOfFile: snapshotSizePath, encoding: .utf8),
-           let mib = Int(recorded.trimmingCharacters(in: .whitespacesAndNewlines)), mib > 0 {
-            HuskLog.log("qemu", "snapshot exists; using its guest size of \(mib) MiB")
-            return mib
+        // A shipped snapshot pins its own size, and the manifest it travelled
+        // with carries it, so an app older than the snapshot cannot invent a
+        // different one. QEMU rejects a restore that differs by a byte.
+        if GuestImage.shared.hasShippedSnapshot {
+            return (GuestImage.shared.snapshotPins.mib, .shippedSnapshot, "shipped")
         }
+        return nil
+    }
 
+    /// The size for a boot with nothing to restore: the largest of a ladder of
+    /// sizes the probe can actually map, within what memory allows.
+    private func coldGuestRamPlan() -> GuestRamOutcome {
         let physMiB = Int(ProcessInfo.processInfo.physicalMemory / (1024 * 1024))
         let availableMiB = Int(husk_ios_available_memory() / (1024 * 1024))
 
@@ -974,30 +1112,26 @@ final class QemuRunner: ObservableObject {
         // of safety without the waste.
         let safetyMarginMiB = 450
 
-        guard availableMiB > 0 else {
-            HuskLog.log("qemu", "available memory unknown; falling back to 1536 MiB guest")
-            return 1536
-        }
-
         // The JIT is only subtracted if it has not been taken yet. Prewarming
         // claims it before this runs, so os_proc_available_memory() has already
         // fallen by that much -- subtracting again charged for it twice and cut
         // the guest from 1906 MiB to 1650.
         let jitStillToCome = JITBootstrap.prewarmed ? 0 : jitMiB
-        let anonymousTarget = max(1024, min(6144,
-            availableMiB - safetyMarginMiB - jitStillToCome - qemuOverheadMiB))
+        // Nil when iOS will not say how much memory this process may still use.
+        // That is the one case where guessing large is how the jetsam kill this
+        // budget exists to prevent gets produced.
+        let footprintBudgetMiB: Int? = availableMiB > 0
+            ? max(1024, min(6144, availableMiB - safetyMarginMiB
+                                   - jitStillToCome - qemuOverheadMiB))
+            : nil
 
         // With a file-backed RAM block the arithmetic above is the wrong shape:
         // it measures room for pages that must stay resident, and these do not
-        // have to. Ask for more than that ceiling allows, because the excess
-        // lives in the page cache rather than in our footprint.
+        // have to. So a file-backed guest is not capped by the budget; an
+        // anonymous one is. Either way the probe has the last word, because the
+        // budget is what can be afforded and only the probe knows what can be
+        // addressed.
         //
-        // Deliberately not the largest number that fits. Whether iOS really
-        // keeps these pages out of phys_footprint is the thing this build is
-        // measuring, and the footprint line logged every five seconds is the
-        // evidence: if resident stays flat while the guest grows, the next
-        // build can raise this. Jumping straight to 4096 would instead risk
-        // regressing a configuration that currently boots.
         // Ask for as much as this process can actually map, largest first.
         //
         // 6144 MiB was not merely optimistic, it was fatal: QEMU died inside
@@ -1007,15 +1141,15 @@ final class QemuRunner: ObservableObject {
         // 6 GiB RAM block puts the total past what the process is allowed.
         //
         // Rather than hard-code whatever happens to work on one phone, find out.
-        // A PROT_NONE anonymous reservation costs no physical memory and fails
-        // exactly when the real mapping would, so stepping down through these
-        // sizes and keeping the first that succeeds turns a crash into a
-        // slightly smaller guest.
+        // Stepping down through these sizes and keeping the first that really
+        // maps turns a crash into a slightly smaller guest.
         // 6144 is deliberately absent. It passed every check that could be
         // made for it -- the address space is there, the file maps and writes
         // -- and then killed qemu_init three times regardless. Whatever objects
         // to it is not something this code can see, so it is simply not offered.
-        var candidates = [5120, 4096, 3584, 3072, 2560, 2048]
+        // Down to the least Android can start with, so that an install with
+        // little address space to spare still gets a guest rather than none.
+        var candidates = [5120, 4096, 3584, 3072, 2560, 2048, 1536, 1024]
 
         // Fold a failed attempt into the permanent floor before using it.
         if let attempted = readInt(ramAttemptPath), readInt(ramProvenPath) != attempted {
@@ -1029,27 +1163,48 @@ final class QemuRunner: ObservableObject {
             HuskLog.log("qemu", "\(failed) MiB is known to fail on this device; "
                               + "staying below it")
         }
-        let fileBackedTarget = ramFileReady ? largestMappableMiB(candidates) : nil
-        let target = fileBackedTarget.map { max(anonymousTarget, $0) } ?? anonymousTarget
 
-        QemuRunner.shared.lastGuestMiB = target
-        try? String(target).write(toFile: ramAttemptPath, atomically: true, encoding: .utf8)
+        guard let probed = largestMappableMiB(candidates, fileBacked: ramFileReady) else {
+            let smallest = candidates.last ?? 1024
+            return .refuse(GuestRamRefusal(
+                title: "Not enough address space for Android",
+                detail: "Husk could not map \(smallest) MiB of guest memory, and Android "
+                      + "cannot start with less. iOS gives an app without the extended "
+                      + "virtual addressing entitlement only a few GB of addresses, and an "
+                      + "install re-signed with your own Apple account or team often loses "
+                      + "it. Install Husk with that entitlement kept, then start Android "
+                      + "again. Settings › Performance shows whether this install has it."))
+        }
+
+        let target: Int
+        if let budget = footprintBudgetMiB {
+            // A file-backed block is not held to the footprint budget, because
+            // its pages can be written back and evicted; an anonymous one is.
+            target = ramFileReady ? probed : min(budget, probed)
+        } else {
+            // iOS would not say how much memory this process may still use, so
+            // neither backend is given more than the conservative 1536 MiB.
+            target = min(1536, probed)
+        }
+
         HuskLog.log("qemu", "memory budget: \(physMiB) MiB physical but "
                           + "\(availableMiB) MiB before jetsam -- that is the real "
                           + "ceiling; reserving \(jitMiB) MiB JIT + \(qemuOverheadMiB) "
-                          + "MiB overhead + \(safetyMarginMiB) MiB margin; "
-                          + "GUEST GETS \(target) MiB "
-                          + (fileBackedTarget != nil
-                             ? "from a file-backed block (anonymous memory could only "
-                             + "have given it \(anonymousTarget) MiB)"
-                             : "as anonymous memory"))
-        return target
+                          + "MiB overhead + \(safetyMarginMiB) MiB margin; the largest "
+                          + "the probe can map is \(probed) MiB; GUEST GETS \(target) MiB "
+                          + (ramFileReady ? "from a file-backed block"
+                                          : "as anonymous memory"))
+        return .plan(GuestRamPlan(mib: target, origin: .coldStart))
     }
 
     /// Phase 1 guest: LineageOS booting directly under QEMU via UEFI.
-    private func phase1Arguments() -> [String] {
+    ///
+    /// Takes the size from the plan rather than asking for one: the plan has
+    /// already proved that this much RAM maps, and the command line must not be
+    /// able to name a size the probe never confirmed.
+    private func phase1Arguments(_ plan: GuestRamPlan) -> [String] {
         let guest = GuestImage.shared
-        let memMiB = guestMemoryMiB()
+        let memMiB = plan.mib
 
         // Modelled on android-lineage-qemu's own documented qemu-system line for
         // the arm64only build, because that is the configuration the image is
@@ -1226,6 +1381,7 @@ final class QemuRunner: ObservableObject {
         isRunning = true
         startedAt = Date()
         QemuRunner.bootStarted = Date()
+        startRefusal = nil
 
         let t = Thread { [weak self] in self?.run() }
         t.name = "husk.qemu"
@@ -1344,8 +1500,40 @@ final class QemuRunner: ObservableObject {
     }
 
     private func run() {
+        // How much RAM the guest gets is decided once, here, before anything is
+        // mapped. The command line, the restore check and the balloon all read
+        // it back from `lastGuestMiB`, so no two of them can disagree about the
+        // machine QEMU was given.
+        lastGuestMiB = 0
+        let plan: GuestRamPlan
+        switch guestRamPlan() {
+        case .refuse(let refusal):
+            // A boot that cannot work is not attempted. The message says what
+            // the install is short of and what to do about it, because the
+            // alternative -- QEMU dying inside qemu_init() -- leaves a black
+            // screen and a log nobody reads.
+            HuskLog.log("qemu", "refusing to start Android: \(refusal.title) \(refusal.detail)")
+            Task { @MainActor in
+                QemuRunner.shared.startRefusal = QemuStartRefusal(title: refusal.title,
+                                                                  detail: refusal.detail)
+                AndroidHost.shared.say(refusal.title, refusal.detail, good: false)
+            }
+            isRunning = false
+            return
+        case .plan(let adopted):
+            plan = adopted
+        }
+        lastGuestMiB = plan.mib
+        // Written before the attempt and confirmed only once qemu_init() returns:
+        // a launch that finds an unconfirmed attempt knows that size killed it.
+        // Android's alone -- the substrate check has a fixed size and its
+        // failures say nothing about what Android can have.
+        if profile != .phase0Alpine {
+            try? String(plan.mib).write(toFile: ramAttemptPath, atomically: true, encoding: .utf8)
+        }
+
         probeGL()
-        let args = (profile == .phase0Alpine) ? phase0Arguments() : phase1Arguments()
+        let args = (profile == .phase0Alpine) ? phase0Arguments(plan) : phase1Arguments(plan)
         HuskLog.log("qemu", "profile: \(profile.rawValue)")
         HuskLog.log("qemu", "DISPLAY MODE: "
                           + (QemuRunner.glProven ? "GPU (virtio-gpu-gl)"
@@ -1446,26 +1634,23 @@ final class QemuRunner: ObservableObject {
             }
         }
         // Survived initialisation, so this size is safe to try again next launch.
-        try? String(QemuRunner.shared.lastGuestMiB)
-            .write(toFile: ramProvenPath, atomically: true, encoding: .utf8)
-
-        // Before the main loop: restore the machine if we saved one. This is
-        // the difference between ten minutes of Android booting and a few
-        // seconds of reading RAM back from disk.
-        // Two kinds of snapshot can be present, and they are recorded
-        // differently: the shipped one stamps the generation it belongs to,
-        // while a locally saved one records the guest size it was taken at.
-        let snapshotFits: Bool
-        if GuestImage.shared.hasShippedSnapshot {
-            snapshotFits = (QemuRunner.shared.lastGuestMiB == GuestImage.shared.snapshotPins.mib)
-        } else {
-            snapshotFits = (try? String(contentsOfFile: snapshotSizePath, encoding: .utf8))
-                .flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                .map { $0 == QemuRunner.shared.lastGuestMiB } ?? false
+        if profile != .phase0Alpine {
+            try? String(QemuRunner.shared.lastGuestMiB)
+                .write(toFile: ramProvenPath, atomically: true, encoding: .utf8)
         }
+
+        // Before the main loop: restore the machine if this run was planned
+        // around one. This is the difference between ten minutes of Android
+        // booting and a few seconds of reading RAM back from disk.
+        //
+        // The size was settled in the plan, which only offers a restore when the
+        // RAM the snapshot was saved with actually maps -- so there is no size
+        // to compare here. The display is the other half of the machine's shape,
+        // and it is checked last.
+        let snapshotFits = plan.restores
         if !snapshotFits {
-            HuskLog.log("qemu", "no snapshot matching a \(QemuRunner.shared.lastGuestMiB) MiB "
-                              + "guest; booting cold rather than failing a restore")
+            HuskLog.log("qemu", "no restorable saved machine at \(lastGuestMiB) MiB; "
+                              + "booting cold rather than failing a restore")
         }
 
         // The display device is part of the machine too.
