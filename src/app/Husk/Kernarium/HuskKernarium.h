@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#import <Foundation/Foundation.h>
+#import <MetalKit/MetalKit.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+/// One boot request: the release directory to boot and the writable disk to boot it with.
+///
+/// This is the subset of `kernarium_runtime_boot` a first boot needs. The rest (adb key,
+/// time zone, cameras, host features, the session record) stays unstated, which the runtime
+/// reads as "none".
+typedef struct HuskKernariumRequest {
+    /// The release directory: `release-manifest.json`, `boot/kernel-command-line.txt`,
+    /// `guest/system.img` and `guest/partition-layout.json`.
+    const char *_Nonnull releasePath;
+    /// The instance's writable disk. Created at the first boot, grown and never shrunk after.
+    const char *_Nonnull dataDiskPath;
+    uint32_t width;
+    uint32_t height;
+    uint32_t dotsPerInch;
+    uint32_t guestMemoryMiB;
+    uint32_t guestProcessors;
+    uint32_t dataGiB;
+} HuskKernariumRequest;
+
+/// Why the runtime is not loaded. Nil once it is.
+///
+/// Loads and validates the Android runtime, if this process has not done so yet; the runtime
+/// is loaded once for the life of the process and cannot be replaced by another flavour.
+/// Blocks while `dlopen` maps the frameworks, so call it away from the main thread.
+NSString *_Nullable HuskKernariumSelect(void);
+
+/// The largest guest size at or below `wanted` that this host admits, or zero for none.
+///
+/// The runtime's own GPU-budget evaluation is the test: the size has to plan without coming
+/// up short of the budget's floor, because a run that is short is the one the system ends.
+uint32_t HuskKernariumGuestMemoryMiB(uint32_t wanted, uint32_t processors);
+
+/// Boots the guest into `view` and returns when the guest is over.
+///
+/// Blocks for the whole session, so call it on a thread of its own. The view must be an
+/// `MTKView`: the runtime refuses anything else and configures the view itself. Returns the
+/// guest's own status, a negated emulator error, or one of the `KERNARIUM_RUNTIME_RESULT_`
+/// values; `HuskKernariumDescribe` says what a value means.
+int HuskKernariumRun(MTKView *view, HuskKernariumRequest request);
+
+/// Asks the running guest to stop. The `HuskKernariumRun` call returns shortly after.
+void HuskKernariumRequestStop(void);
+
+/// A sentence for a `HuskKernariumRun` result, for a log or a screen.
+NSString *HuskKernariumDescribe(int result);
+
+NS_ASSUME_NONNULL_END

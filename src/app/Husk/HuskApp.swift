@@ -87,7 +87,10 @@ struct HuskApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            if KernariumLab.enabled {
+                KernariumScreen()
+            } else {
+                ContentView()
                 // An APK shared to Husk, or opened in it from Files.
                 .onOpenURL { url in
                     // husk://open_app?unique_identifier=… from a Home Screen clip; anything else may be a shared APK
@@ -95,6 +98,7 @@ struct HuskApp: App {
                     if SigningCertificate.shared.handle(url) { return }   // husk://certificate from SideStore / AltStore
                     if !AppClip.handle(url) { IncomingFiles.shared.receive(url) }
                 }
+            }
         }
     }
 }
