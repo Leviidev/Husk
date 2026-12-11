@@ -435,6 +435,11 @@ struct PerformanceSettings: View {
                                  ? String(format: "%.0f fps", runner.fps) : "—")
                 DetailRow(label: "Guest screen",
                           value: "\(QemuRunner.lastGuestRes.w)×\(QemuRunner.lastGuestRes.h)")
+                // What the probe actually allowed. It is the number `-m` was
+                // given, so when a guest is smaller than this phone could once
+                // have run, this is where that shows.
+                DetailRow(label: "Guest memory",
+                          value: runner.lastGuestMiB > 0 ? "\(runner.lastGuestMiB) MiB" : "—")
             } header: {
                 Text("Now")
             }

@@ -311,6 +311,22 @@ struct ContentView: View {
         // The built-in helper attaches while Husk stays in the foreground, so
         // there is no relaunch to trigger the region claim below; this is it.
         .onChange(of: jit.attachGeneration) { _ in evaluate() }
+        // A refused start is not a boot in progress.
+        //
+        // The runner has given up and said why; these are the flags that keep
+        // the library on "Starting Android…" and every Android page disabled, so
+        // they go back to not-started. Without this the refusal would be a
+        // message with no way forward: `start()` returns at `guard !started`
+        // from then on, and Start would do nothing for the rest of the session.
+        .onChange(of: runner.startRefusal) { refusal in
+            guard refusal != nil else { return }
+            HuskLog.log("ui", "the guest refused to start; the Start button is live again")
+            started = false
+            router.androidStarted = false
+            // The refusal is the outcome of this launch, not a start that died:
+            // it must not count against the next one.
+            AutoStart.end()
+        }
         // Asking rather than downloading. Two gigabytes over someone's cellular
         // connection is not a decision to make on their behalf.
         .alert(guest.update.title, isPresented: Binding(
