@@ -434,7 +434,8 @@ final class TranslationLayerStore: ObservableObject {
     /// the file directly.
     /// Which way of drawing icons an app's icon.png came from. A newer Husk that draws them better draws the apps it
     /// already holds again (icons only: the name may be the user's own).
-    nonisolated static let iconVersion = 3
+    /// 4: an adaptive icon's layers are drawn when they are vectors, which most are now (VectorDrawable).
+    nonisolated static let iconVersion = 4
 
     nonisolated private static func describe(_ apks: [String], into dir: URL, label wantLabel: Bool = true) {
         // Use the same manifest-based order as launch: a large asset pack is not the base APK.
@@ -455,9 +456,14 @@ final class TranslationLayerStore: ObservableObject {
             var drawn = "?"
             if let iconEntry = info.iconEntry {
                 if iconEntry.hasSuffix(".xml") {
-                    if let image = adaptiveIcon(apk, xml: iconEntry, resources: arsc), let png = image.pngData() {
+                    // An adaptive icon is two layers over a colour; an icon that is not one of those is a vector
+                    // drawable itself, the picture in full.
+                    let image = adaptiveIcon(apk, xml: iconEntry, resources: arsc)
+                        ?? entry(apk, iconEntry, limit: 8 << 20)
+                            .flatMap { VectorDrawable($0, resources: vectors(in: apk, table: arsc))?.image(side: 288) }
+                    if let image, let png = image.pngData() {
                         try? png.write(to: dir.appendingPathComponent("icon.png"))
-                        drawn = "\(iconEntry) (adaptive, composed)"
+                        drawn = "\(iconEntry) (drawn)"
                     }
                 } else if let data = entry(apk, iconEntry, limit: 16 << 20), let png = UIImage(data: data)?.pngData() {
                     try? png.write(to: dir.appendingPathComponent("icon.png"))
@@ -477,9 +483,17 @@ final class TranslationLayerStore: ObservableObject {
     nonisolated private static func adaptiveIcon(_ apk: String, xml: String, resources: Data) -> UIImage? {
         guard let data = entry(apk, xml, limit: 4 << 20) else { return nil }
         let layers = ApkMetadata.adaptiveLayers(data)
+        let side: CGFloat = 432                                      // 108 units at 4 px each
+        let linked = vectors(in: apk, table: resources)
         func picture(_ id: UInt32?) -> UIImage? {
-            guard let id, let path = ApkMetadata.bitmap(for: id, resources: resources), !path.hasSuffix(".xml"),
-                  let bytes = entry(apk, path, limit: 16 << 20) else { return nil }
+            // A layer is a picture, or a vector drawable drawn at the icon's full size, as Android draws it.
+            guard let id, let path = ApkMetadata.bitmap(for: id, resources: resources) else { return nil }
+            if path.hasSuffix(".xml") {
+                guard let data = entry(apk, path, limit: 8 << 20),
+                      let vector = VectorDrawable(data, resources: linked) else { return nil }
+                return vector.image(side: side)
+            }
+            guard let bytes = entry(apk, path, limit: 16 << 20) else { return nil }
             return UIImage(data: bytes)
         }
         let fore = picture(layers.foreground)
@@ -488,8 +502,7 @@ final class TranslationLayerStore: ObservableObject {
         if color == nil, back == nil, let id = layers.background { color = ApkMetadata.color(for: id, resources: resources) }
         guard fore != nil || back != nil else { return nil }
 
-        let side: CGFloat = 432                                       // 108 units at 4 px each
-        let visible = side * 72 / 108
+        let visible = side * 72 / 108                                  // what a launcher shows of the 108
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = back != nil || color.map { $0 >> 24 == 0xFF } == true
@@ -508,6 +521,14 @@ final class TranslationLayerStore: ObservableObject {
             back?.draw(in: canvas)
             fore?.draw(in: canvas)
         }
+    }
+
+    /// What a vector drawable in an APK may point at outside itself: its colour resources, and the gradients aapt
+    /// files away from the vector drawn with them.
+    nonisolated private static func vectors(in apk: String, table: Data) -> VectorDrawable.Resources {
+        VectorDrawable.Resources(
+            color: { ApkMetadata.color(for: $0, resources: table) },
+            drawable: { id in ApkMetadata.xml(for: id, resources: table).flatMap { entry(apk, $0, limit: 4 << 20) } })
     }
 
     /// Draw the icons of apps added by an older Husk again, the current way.
@@ -906,3 +927,14 @@ struct TLClassicAttemptView: View {
     }
 }
 
+extension VectorDrawable {
+    /// The drawable drawn into a square bitmap of `side` pixels, transparent where it draws nothing.
+    func image(side: CGFloat) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { context in
+            draw(context.cgContext, in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+    }
+}
