@@ -9,6 +9,7 @@ import UIKit
 struct NativeSpringboard: View {
     let entries: [SpringboardEntry]
     let topInset: CGFloat
+    let controller: HuskNativeHomeController
     let onReady: (Bool) -> Void
 
     @Environment(\.colorScheme) private var scheme
@@ -32,7 +33,7 @@ struct NativeSpringboard: View {
             if let native, native.revision == key {
                 let systemPages = native.systemTiles.isEmpty ? [] : [native.systemTiles]
                 let pages = systemPages + SpringboardPager.chunks(native.tiles, size: capacity)
-                NativeFolder(board: native, capacity: capacity, pages: pages, onReady: onReady,
+                NativeFolder(controller: controller, board: native, capacity: capacity, pages: pages, onReady: onReady,
                              open: { id, frame in
                                  if let app = SystemHomeApp.allCases.first(where: { $0.id == id }) {
                                      openSystemApp(app)
@@ -175,6 +176,7 @@ struct NativeSpringboard: View {
 
 @available(iOS 16.0, *)
 private struct NativeFolder: UIViewControllerRepresentable {
+    let controller: HuskNativeHomeController
     let board: NativeBoard
     let capacity: Int
     let pages: [[HuskNativeHomeTile]]
@@ -189,14 +191,15 @@ private struct NativeFolder: UIViewControllerRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIViewController(context: Context) -> UIViewController {
-        if let controller = HuskNativeHomeController.make() { return controller }
-        DispatchQueue.main.async { onReady(false) }
-        return UIViewController()
+    func makeUIViewController(context: Context) -> HuskNativeHomeController { controller }
+
+    static func dismantleUIViewController(_ controller: HuskNativeHomeController, coordinator: Coordinator) {
+        controller.onReady = nil
+        controller.onOpen = nil
+        controller.menuItems = nil
     }
 
-    func updateUIViewController(_ controller: UIViewController, context: Context) {
-        guard let controller = controller as? HuskNativeHomeController else { return }
+    func updateUIViewController(_ controller: HuskNativeHomeController, context: Context) {
         controller.onReady = onReady
         controller.onOpen = open
         controller.menuItems = menu

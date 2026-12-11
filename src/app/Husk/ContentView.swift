@@ -2,6 +2,11 @@
 import SwiftUI
 import UIKit
 
+private struct NativeHomeSelectedKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 /// Routes between the four things Husk can be doing.
 ///
 /// The guest runs continuously once started; these are presentation states, not
@@ -42,7 +47,7 @@ struct ContentView: View {
     /// someone turned it off in Settings > Appearance.
     @AppStorage(Springboard.key) private var homeScreen = true
     @ObservedObject private var springboard = SpringboardState.shared
-    @State private var nativeHomeReady: Bool?
+    @State private var nativeHomeSelected = false
     @State private var needsAccessibleReplica = Self.assistiveNavigationActive
     /// What the home screen has open, and how far it has grown. Kept for a moment
     /// after it closes so it can shrink back into the icon that opened it.
@@ -100,7 +105,8 @@ struct ContentView: View {
             // reveal rather than a rebuild, and the tab UI stays there -- whole,
             // tab bar and all -- behind the Husk icon.
             if homeScreen {
-                springboardHome
+                HomeRenderer(entries: springboardEntries, topInset: ScreenInsets.current.top,
+                             nativeRequested: nativeHomeRequested)
                     .ignoresSafeArea(.container)
                     .opacity(springboardUp ? 1 : 0)
                     .allowsHitTesting(springboardUp)
@@ -188,7 +194,7 @@ struct ContentView: View {
 
         }
         .tint(theme.accentColor)
-        .onChange(of: nativeHomeRequested) { _ in nativeHomeReady = nil }
+        .onPreferenceChange(NativeHomeSelectedKey.self) { nativeHomeSelected = $0 }
         .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
             needsAccessibleReplica = Self.assistiveNavigationActive
         }
@@ -343,10 +349,8 @@ struct ContentView: View {
         homeScreen && !needsAccessibleReplica && ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 24
     }
 
-    private var selectsNativeHome: Bool { nativeHomeRequested && nativeHomeReady != false }
-
     private var showsSystemStatusBar: Bool {
-        springboardUp && selectsNativeHome && !booting && !showOnboarding && !showWhatsNew && !confirmAndroid
+        springboardUp && nativeHomeSelected && !booting && !showOnboarding && !showWhatsNew && !confirmAndroid
     }
 
     private var springboardEntries: [SpringboardEntry] {
@@ -358,27 +362,6 @@ struct ContentView: View {
         }
         return SpringboardApp.grid.map(SpringboardEntry.app)
             + Launcher.byRecent(apps).map(SpringboardEntry.item)
-    }
-
-    @ViewBuilder private var springboardHome: some View {
-        let entries = springboardEntries
-        let topInset = ScreenInsets.current.top
-        if #available(iOS 16.0, *), selectsNativeHome {
-            NativeSpringboard(entries: entries, topInset: topInset) { ready in
-                if nativeHomeRequested, nativeHomeReady != ready {
-                    nativeHomeReady = ready
-                    HuskLog.log("home", ready ? "Apple’s native home is ready" : "Native home unavailable; mounting the replica")
-                }
-            }
-            .background(Color(red: 0.05, green: 0.06, blue: 0.10).ignoresSafeArea())
-            .accessibilityIdentifier("springboard")
-        } else {
-            SpringboardView(entries: entries, topInset: topInset)
-                .background { SpringboardWallpaper() }
-                .onAppear {
-                    HuskLog.log("home", "SwiftUI home replica mounted: \(entries.count) icons, up=\(springboardUp), home=\(homeScreen)")
-                }
-        }
     }
 
     /// True while the home screen is the thing on the screen.
@@ -623,6 +606,66 @@ struct ContentView: View {
         bridge.startWatching()
         GuestBridge.shared.startHealthWatch()
         if QemuRunner.soundEnabled { HuskAudio.shared.start() }
+    }
+}
+
+private struct HomeRenderer: View {
+    let entries: [SpringboardEntry]
+    let topInset: CGFloat
+    let nativeRequested: Bool
+
+    private enum Renderer {
+        case preparing
+        case native(HuskNativeHomeController)
+        case replica
+    }
+
+    @State private var renderer: Renderer = .preparing
+
+    private var showsNative: Bool {
+        guard nativeRequested else { return false }
+        if case .replica = renderer { return false }
+        return true
+    }
+
+    var body: some View {
+        ZStack {
+            if #available(iOS 16.0, *), showsNative {
+                Color(red: 0.05, green: 0.06, blue: 0.10).ignoresSafeArea()
+                if case let .native(controller) = renderer {
+                    NativeSpringboard(entries: entries, topInset: topInset, controller: controller) { ready in
+                        if ready {
+                            HuskLog.log("home", "Apple’s native home is ready")
+                        } else {
+                            useReplica()
+                        }
+                    }
+                }
+            } else {
+                SpringboardView(entries: entries, topInset: topInset)
+                    .background { SpringboardWallpaper() }
+                    .onAppear { HuskLog.log("home", "SwiftUI home replica mounted: \(entries.count) icons") }
+            }
+            Color.clear.frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .task(id: nativeRequested) {
+                    if !nativeRequested {
+                        renderer = .preparing
+                    } else if let controller = HuskNativeHomeController.make() {
+                        renderer = .native(controller)
+                    } else {
+                        useReplica()
+                    }
+                }
+        }
+        .preference(key: NativeHomeSelectedKey.self, value: showsNative)
+        .accessibilityIdentifier("springboard")
+    }
+
+    private func useReplica() {
+        renderer = .replica
+        HuskLog.log("home", "Native home unavailable; mounting the replica")
     }
 }
 
