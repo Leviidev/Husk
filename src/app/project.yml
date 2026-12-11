@@ -26,6 +26,14 @@ settings:
     # timing-sensitive; never let a debug build of the display loop mislead us.
     SWIFT_OPTIMIZATION_LEVEL: "-O"
 
+schemes:
+  HuskHomeProbe:
+    build:
+      targets:
+        HuskHomeProbe: [run]
+    run:
+      config: Debug
+
 targets:
   Husk:
     type: application
@@ -293,6 +301,20 @@ targets:
       # here and embedded by the app target's Embed StikJIT.
       - framework: Frameworks/StikJIT.xcframework
         embed: false
+
+  HuskHomeProbe:
+    type: application
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: HuskHomeProbe/main.m
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(HUSK_BUNDLE_IDENTIFIER).HomeProbe
+        INFOPLIST_FILE: HuskHomeProbe/Info.plist
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_DEBUG_DYLIB: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
 
   # Draws the Live Activity a download shows (Downloads.swift starts and updates it). Live Activities are iOS 16.1.
   HuskDownloadsWidget:
