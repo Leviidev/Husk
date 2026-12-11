@@ -157,6 +157,7 @@ private struct NativeFolder: UIViewControllerRepresentable {
         controller.onEditingChanged = { active in editing.wrappedValue = active }
         controller.onOpen = open
         controller.menuItems = menu
+        controller.dockMinimumHeight = Springboard.Metrics.dockHeight
         guard context.coordinator.revision != board.revision || context.coordinator.capacity != capacity else { return }
         context.coordinator.revision = board.revision
         context.coordinator.capacity = capacity

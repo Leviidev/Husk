@@ -34,6 +34,9 @@
 - (void)removeIcon:(id)icon;
 - (void)setTodayViewPageHidden:(BOOL)hidden;
 - (void)setTrailingCustomViewPageHidden:(BOOL)hidden;
+- (UIView *)dockView;
+- (UIView *)dockListView;
+- (CGFloat)dockHeight;
 - (void)setCurrentPageIndexToListDirectlyContainingIcon:(id)icon animated:(BOOL)animated;
 - (void)layoutIconsIfNeededUsingAnimator:(nullable id)animator options:(NSUInteger)options;
 - (UIView *)iconImageView;
@@ -51,8 +54,11 @@ typedef struct {
 static Class tileClass;
 static Class managerClass;
 static Class listClass;
+static Class embeddedRootClass;
+static Class embeddedDockClass;
 static char tileKey;
 static char homeKey;
+static char dockHeightKey;
 
 static id iconForView(id view) {
     return [view respondsToSelector:@selector(icon)] ? [view icon] : nil;
@@ -203,6 +209,75 @@ static BOOL addOverride(Class child, Class base, NSString *name, const char *enc
         class_addMethod(child, selector, imp, encoding);
 }
 
+static CGFloat embeddedDockHeight(UIView *view, SEL selector) {
+    struct objc_super parent = { view, class_getSuperclass(object_getClass(view)) };
+    CGFloat height = ((CGFloat (*)(struct objc_super *, SEL))objc_msgSendSuper)(&parent, selector);
+    return height > 0 ? height : [objc_getAssociatedObject(view, &dockHeightKey) doubleValue];
+}
+
+static void layoutEmbeddedDock(UIView *view, SEL selector) {
+    struct objc_super parent = { view, class_getSuperclass(embeddedDockClass) };
+    ((void (*)(struct objc_super *, SEL))objc_msgSendSuper)(&parent, selector);
+    UIView *list = [(id)view dockListView];
+    CGRect frame = list.frame;
+    CGRect safe = view.safeAreaLayoutGuide.layoutFrame;
+    if (CGRectGetHeight(frame) <= 0 && CGRectGetHeight(safe) > 0) {
+        frame.origin.y = CGRectGetMinY(safe);
+        frame.size.height = CGRectGetHeight(safe);
+        list.frame = frame;
+        [(id)list layoutIconsIfNeededUsingAnimator:nil options:0];
+    }
+}
+
+static UIView *descendantOfClass(UIView *view, Class type) {
+    if ([view isKindOfClass:type]) return view;
+    for (UIView *child in view.subviews) {
+        UIView *match = descendantOfClass(child, type);
+        if (match) return match;
+    }
+    return nil;
+}
+
+static BOOL fitEmbeddedDock(UIView *root, CGFloat height) {
+    root = descendantOfClass(root, NSClassFromString(@"SBRootFolderView"));
+    if (height <= 0 || ![root respondsToSelector:@selector(dockView)]) return NO;
+    UIView *dock = [(id)root dockView];
+    if (object_getClass(root) == embeddedRootClass && object_getClass(dock) == embeddedDockClass) return YES;
+    if (![dock isKindOfClass:NSClassFromString(@"SBDockView")] || ![dock respondsToSelector:@selector(dockHeight)]) return NO;
+    if (CGRectGetHeight(dock.bounds) > 0 && [(id)dock dockHeight] > 0) return YES;
+    if (![dock respondsToSelector:@selector(dockListView)]) return NO;
+    Class dockBase = object_getClass(dock);
+    Class rootBase = object_getClass(root);
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        Class rootView = objc_allocateClassPair(rootBase, "HuskHomeRootFolderView", 0);
+        Class dockView = objc_allocateClassPair(dockBase, "HuskHomeDockView", 0);
+        if (rootView && dockView &&
+            addOverride(rootView, rootBase, @"dockHeight", "d16@0:8", (IMP)embeddedDockHeight) &&
+            addOverride(rootView, rootBase, @"maxDockHeight", "d16@0:8", (IMP)embeddedDockHeight) &&
+            addOverride(dockView, dockBase, @"dockHeight", "d16@0:8", (IMP)embeddedDockHeight) &&
+            addOverride(dockView, dockBase, @"layoutSubviews", "v16@0:8", (IMP)layoutEmbeddedDock)) {
+            objc_registerClassPair(rootView);
+            objc_registerClassPair(dockView);
+            embeddedRootClass = rootView;
+            embeddedDockClass = dockView;
+        } else {
+            if (rootView) objc_disposeClassPair(rootView);
+            if (dockView) objc_disposeClassPair(dockView);
+        }
+    });
+    if (!embeddedRootClass || class_getSuperclass(embeddedRootClass) != rootBase ||
+        class_getSuperclass(embeddedDockClass) != dockBase) return NO;
+    objc_setAssociatedObject(root, &dockHeightKey, @(height), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(dock, &dockHeightKey, @(height), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    object_setClass(root, embeddedRootClass);
+    object_setClass(dock, embeddedDockClass);
+    [dock setNeedsLayout];
+    [root setNeedsLayout];
+    [root layoutIfNeeded];
+    return YES;
+}
+
 static BOOL loadNativeHome(void) {
     NSOperatingSystemVersion os = NSProcessInfo.processInfo.operatingSystemVersion;
     if (os.majorVersion != 27 || (os.minorVersion != 0 && os.minorVersion != 2)) return NO;
@@ -345,6 +420,7 @@ static void updateListViews(UIView *view) {
     }
     self.failed = !ready;
     self.folder.view.hidden = !ready;
+    if (ready) [self.folder.view setNeedsLayout];
     if (self.onReady) self.onReady(ready);
 }
 
@@ -375,6 +451,8 @@ static void updateListViews(UIView *view) {
     if (first) [(id)self.folder setCurrentPageIndexToListDirectlyContainingIcon:first animated:NO];
     [self.folder.view setNeedsLayout];
     [self.folder.view layoutIfNeeded];
+    if (dock.count && self.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad &&
+        !fitEmbeddedDock(self.folder.view, self.dockMinimumHeight)) return NO;
     updateListViews(self.folder.view);
     return YES;
 }
