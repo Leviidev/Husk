@@ -9,8 +9,7 @@ import UIKit
 struct NativeSpringboard: View {
     let entries: [SpringboardEntry]
     let topInset: CGFloat
-    @Binding var ready: Bool
-    @Binding var editing: Bool
+    let onReady: (Bool) -> Void
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var scale
@@ -35,14 +34,12 @@ struct NativeSpringboard: View {
             if let native, native.revision == key {
                 let grid = Array(native.tiles.prefix(entries.count))
                 NativeFolder(board: native, capacity: capacity, pages: SpringboardPager.chunks(grid, size: capacity),
-                             dock: Array(native.tiles.suffix(dock.count)), ready: $ready, editing: $editing,
+                             dock: Array(native.tiles.suffix(dock.count)), onReady: onReady,
                              open: { id, frame in
                                  visible.first(where: { $0.id == id })?.open(from: frame)
                              }, menu: { id, frame in
                                  menu(for: visible.first(where: { $0.id == id }), frame: frame)
                              })
-                    .allowsHitTesting(ready)
-                    .accessibilityHidden(!ready)
                     .accessibilityIdentifier("husk-native-home")
             }
 
@@ -50,11 +47,14 @@ struct NativeSpringboard: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 .task(id: key) {
-                    ready = false
+                    guard native?.revision != key else { return }
                     let tiles = await render(visible)
-                    if !Task.isCancelled, tiles.count == visible.count {
-                        native = NativeBoard(revision: key, tiles: tiles)
+                    guard !Task.isCancelled else { return }
+                    guard tiles.count == visible.count else {
+                        onReady(false)
+                        return
                     }
+                    native = NativeBoard(revision: key, tiles: tiles)
                 }
         }
         .background {
@@ -133,8 +133,7 @@ private struct NativeFolder: UIViewControllerRepresentable {
     let capacity: Int
     let pages: [[HuskNativeHomeTile]]
     let dock: [HuskNativeHomeTile]
-    @Binding var ready: Bool
-    @Binding var editing: Bool
+    let onReady: (Bool) -> Void
     let open: (String, CGRect) -> Void
     let menu: (String, CGRect) -> [UIMenuElement]
 
@@ -146,15 +145,14 @@ private struct NativeFolder: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIViewController(context: Context) -> UIViewController {
-        HuskNativeHomeController.make() ?? UIViewController()
+        if let controller = HuskNativeHomeController.make() { return controller }
+        DispatchQueue.main.async { onReady(false) }
+        return UIViewController()
     }
 
     func updateUIViewController(_ controller: UIViewController, context: Context) {
         guard let controller = controller as? HuskNativeHomeController else { return }
-        let readiness = $ready
-        let editing = $editing
-        controller.onReady = { available in readiness.wrappedValue = available }
-        controller.onEditingChanged = { active in editing.wrappedValue = active }
+        controller.onReady = onReady
         controller.onOpen = open
         controller.menuItems = menu
         controller.dockMinimumHeight = Springboard.Metrics.dockHeight

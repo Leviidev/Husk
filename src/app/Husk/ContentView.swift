@@ -42,6 +42,9 @@ struct ContentView: View {
     /// someone turned it off in Settings > Appearance.
     @AppStorage(Springboard.key) private var homeScreen = true
     @ObservedObject private var springboard = SpringboardState.shared
+    @AppStorage("husk.nativeHome") private var nativeHomeEnabled = Self.nativeHomeByDefault
+    @State private var nativeHomeReady: Bool?
+    @State private var needsAccessibleReplica = Self.assistiveNavigationActive
     /// What the home screen has open, and how far it has grown. Kept for a moment
     /// after it closes so it can shrink back into the icon that opened it.
     @State private var shownSurface: SpringboardState.Surface?
@@ -98,7 +101,8 @@ struct ContentView: View {
             // reveal rather than a rebuild, and the tab UI stays there -- whole,
             // tab bar and all -- behind the Husk icon.
             if homeScreen {
-                SpringboardView()
+                springboardHome
+                    .ignoresSafeArea(.container)
                     .opacity(springboardUp ? 1 : 0)
                     .allowsHitTesting(springboardUp)
                     .animation(.snappy(duration: 0.22), value: springboardUp)
@@ -184,6 +188,15 @@ struct ContentView: View {
 
         }
         .tint(theme.accentColor)
+        .statusBarHidden(!springboardUp || !nativeHomeRequested || nativeHomeReady != true
+                         || booting || showOnboarding || showWhatsNew || confirmAndroid)
+        .onChange(of: nativeHomeRequested) { _ in nativeHomeReady = nil }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
+            needsAccessibleReplica = Self.assistiveNavigationActive
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.switchControlStatusDidChangeNotification)) { _ in
+            needsAccessibleReplica = Self.assistiveNavigationActive
+        }
         // The user's appearance: the system's, unless they pinned one. Set on the
         // window rather than with .preferredColorScheme — see Theme.apply.
         .onAppear { Theme.apply(appearance) }
@@ -322,6 +335,47 @@ struct ContentView: View {
     }
 
     // MARK: home screen
+
+    private static var nativeHomeByDefault: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        false
+        #endif
+    }
+
+    private static var assistiveNavigationActive: Bool {
+        UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+    }
+
+    private var nativeHomeRequested: Bool { homeScreen && nativeHomeEnabled && !needsAccessibleReplica }
+
+    private var springboardEntries: [SpringboardEntry] {
+        let apps = Launcher.items(store: tlStore, host: host).filter {
+            switch $0 {
+            case .game, .app: return true
+            case .ps4, .android: return false
+            }
+        }
+        return SpringboardApp.grid.map(SpringboardEntry.app)
+            + Launcher.byRecent(apps).map(SpringboardEntry.item)
+    }
+
+    private var springboardHome: some View {
+        let entries = springboardEntries
+        let topInset = ScreenInsets.current.top
+        return ZStack(alignment: .top) {
+            SpringboardWallpaper()
+            if #available(iOS 27.0, *), nativeHomeRequested, nativeHomeReady != false {
+                NativeSpringboard(entries: entries, topInset: topInset) { ready in
+                    if nativeHomeRequested { nativeHomeReady = ready }
+                }
+            } else {
+                SpringboardView(entries: entries, topInset: topInset)
+            }
+        }
+        .accessibilityIdentifier("springboard")
+    }
 
     /// True while the home screen is the thing on the screen.
     ///

@@ -195,11 +195,6 @@ static void setEditing(id manager, SEL selector, BOOL editing, BOOL animated) {
     struct objc_super parent = { manager, class_getSuperclass(managerClass) };
     ((void (*)(struct objc_super *, SEL, BOOL, BOOL))objc_msgSendSuper)(&parent, selector, editing, animated);
     if (pageCount > 0) keepExistingPages(root, pageCount);
-    __weak HuskNativeHomeController *home = menu.home;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        void (^onEditingChanged)(BOOL) = home.onEditingChanged;
-        if (onEditingChanged) onEditingChanged([home.manager isEditing]);
-    });
 }
 
 static BOOL addOverride(Class child, Class base, NSString *name, const char *encoding, IMP imp) {

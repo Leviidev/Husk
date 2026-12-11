@@ -4,36 +4,10 @@ import UIKit
 
 // MARK: - the home screen
 
-/// Husk's home screen: a wallpaper, the built-in screens and the library as
-/// icons, pages of them, a dock, and the page dots under the grid.
-///
-/// Everything here is measured from the screen's edges rather than from a safe
-/// area -- a home screen's wallpaper runs under the status bar and its dock under
-/// the home indicator -- so the layout takes `ScreenInsets` and does the insetting
-/// itself. The metrics are iOS's own (`Springboard.Metrics`), down to the 22.5%
-/// corner radius, because a grid that is almost a home screen reads as one that
-/// is wrong.
+/// The SwiftUI replica for devices and accessibility modes that cannot use native home.
 struct SpringboardView: View {
-    @ObservedObject private var store = TranslationLayerStore.shared
-    @ObservedObject private var host = AndroidHost.shared
-    @AppStorage("husk.nativeHome") private var nativeEnabled = Self.nativeByDefault
-    @State private var nativeReady = false
-    @State private var nativeEditing = false
-    @State private var needsAccessibleReplica = Self.assistiveNavigationActive
-
-    private static var assistiveNavigationActive: Bool {
-        UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
-    }
-
-    private var useNative: Bool { nativeEnabled && !needsAccessibleReplica }
-
-    private static var nativeByDefault: Bool {
-        #if targetEnvironment(simulator)
-        true
-        #else
-        false
-        #endif
-    }
+    let entries: [SpringboardEntry]
+    let topInset: CGFloat
 
     @State private var page = 0
     /// How many pages the grid came out as, which is what the dots draw. The grid
@@ -41,59 +15,17 @@ struct SpringboardView: View {
     /// the app turned out to be on -- and on which way it is held.
     @State private var pageCount = 1
 
-    /// Every icon, in the order they fill the pages: the built-in screens first,
-    /// then the library, most recently used first -- the order the tabs already
-    /// sort by, so a game you played last night is on the first page.
-    private var entries: [SpringboardEntry] {
-        let apps = Launcher.items(store: store, host: host).filter {
-            switch $0 {
-            case .game, .app: return true
-            case .ps4, .android: return false
-            }
-        }
-        return SpringboardApp.grid.map(SpringboardEntry.app)
-            + Launcher.byRecent(apps).map(SpringboardEntry.item)
-    }
-
     var body: some View {
-        let insets = ScreenInsets.current
-        ZStack(alignment: .top) {
-            SpringboardWallpaper()
-            VStack(spacing: 0) {
-                SpringboardStatusBar(topInset: insets.top)
-                SpringboardPager(entries: entries, page: $page, pageCount: $pageCount)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.top, Springboard.Metrics.gridTop)
-                SpringboardDots(count: pageCount, page: page)
-                if !SpringboardApp.dock.isEmpty { SpringboardDock() }
-                Color.clear.frame(height: Springboard.Metrics.dockBottom)
-            }
-            .opacity(nativeReady ? 0 : 1)
-            .allowsHitTesting(!nativeReady)
-            .accessibilityHidden(nativeReady)
-
-            if #available(iOS 27.0, *), useNative {
-                NativeSpringboard(entries: entries, topInset: insets.top, ready: $nativeReady, editing: $nativeEditing)
-                if nativeReady {
-                    SpringboardStatusBar(topInset: insets.top, showsIndicators: !nativeEditing)
-                        .allowsHitTesting(false)
-                }
-            }
+        VStack(spacing: 0) {
+            SpringboardStatusBar(topInset: topInset)
+            SpringboardPager(entries: entries, page: $page, pageCount: $pageCount)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.top, Springboard.Metrics.gridTop)
+            SpringboardDots(count: pageCount, page: page)
+            if !SpringboardApp.dock.isEmpty { SpringboardDock() }
+            Color.clear.frame(height: Springboard.Metrics.dockBottom)
         }
-        .ignoresSafeArea()
-        .accessibilityIdentifier("springboard")
-        .onChange(of: useNative) { enabled in
-            if !enabled {
-                nativeReady = false
-                nativeEditing = false
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
-            needsAccessibleReplica = Self.assistiveNavigationActive
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.switchControlStatusDidChangeNotification)) { _ in
-            needsAccessibleReplica = Self.assistiveNavigationActive
-        }
+        .accessibilityIdentifier("husk-replica-home")
     }
 }
 
@@ -203,28 +135,22 @@ struct SpringboardWallpaper: View {
 
 /// The status bar of a home screen: the time, the signal and the battery.
 ///
-/// Husk draws its own rather than showing the system's, because the guest's screen
-/// hides that one (`GuestScreenView`) and a home screen is laid out from the top
-/// edge. Battery and signal come from the device; the signal glyph is drawn only
-/// when the phone reports a connection, since a made-up one is a lie told at the
-/// top of every screen it appears on.
+/// The SwiftUI replica draws its own clock and indicators when the system bar is hidden.
 struct SpringboardStatusBar: View {
     let topInset: CGFloat
-    var showsIndicators = true
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             HStack(spacing: 7) {
                 Text(Self.time(context.date))
                     .font(.system(size: 17, weight: .semibold))
+                    .monospacedDigit()
                 Spacer(minLength: 0)
-                if showsIndicators {
-                    Image(systemName: "cellularbars")
-                        .font(.system(size: 15, weight: .semibold))
-                    Image(systemName: "wifi")
-                        .font(.system(size: 16, weight: .semibold))
-                    SpringboardBattery()
-                }
+                Image(systemName: "cellularbars")
+                    .font(.system(size: 15, weight: .semibold))
+                Image(systemName: "wifi")
+                    .font(.system(size: 16, weight: .semibold))
+                SpringboardBattery()
             }
         }
         .foregroundStyle(.white)
@@ -236,47 +162,29 @@ struct SpringboardStatusBar: View {
         .frame(height: max(topInset, Springboard.Metrics.statusBarHeight), alignment: .top)
     }
 
-    /// The clock as the status bar writes it: 24-hour where the phone is, and no
-    /// leading zero on the hour ("9:41", never "09:41").
     static func time(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = .current
-        formatter.setLocalizedDateFormatFromTemplate(HourMinute.use24Hour ? "Hm" : "hm")
-        return formatter.string(from: date)
+        date.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute(.twoDigits))
     }
 }
 
-private enum HourMinute {
-    /// Whether the phone shows 24-hour time, which the status bar should match.
-    static var use24Hour: Bool {
-        let format = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? "h"
-        return !format.contains("a")
-    }
-}
-
-/// A battery as the status bar draws it: an outline, the level inside it and a
-/// nub, white at full and amber when it is low.
+/// The replica uses a standard battery symbol at the device's reported level.
 struct SpringboardBattery: View {
     @State private var level: Float = SpringboardBattery.read()
     @State private var charging = SpringboardBattery.readCharging()
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                .strokeBorder(.white.opacity(charging ? 0.35 : 0.55), lineWidth: 1)
-                .frame(width: 25, height: 12)
-            RoundedRectangle(cornerRadius: 1.8, style: .continuous)
-                .fill(fill)
-                .frame(width: max(0, 19 * CGFloat(level)), height: 8)
-                .padding(.leading, 3)
-            RoundedRectangle(cornerRadius: 1, style: .continuous)
-                .fill(.white.opacity(0.55))
-                .frame(width: 1.5, height: 4)
-                .offset(x: 26)
-        }
-        .frame(width: 28, height: 14)
-        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in read() }
-        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in read() }
+        Image(systemName: symbol)
+            .font(.system(size: 18, weight: .medium))
+            .foregroundStyle(fill)
+            .frame(width: 28, height: 14)
+            .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in read() }
+            .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in read() }
+    }
+
+    private var symbol: String {
+        if charging { return "battery.100percent.bolt" }
+        let percent = Int((level * 4).rounded()) * 25
+        return "battery.\(percent)percent"
     }
 
     private var fill: Color {
