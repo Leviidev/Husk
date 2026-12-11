@@ -93,7 +93,7 @@ for name, entry in entries.items():
     raw = zlib.decompress(payload, -15) if entry["method"] == 8 else payload
     if len(raw) != entry["size"]:
         sys.exit("%s: %d bytes, expected %d" % (relative, len(raw), entry["size"]))
-    path = os.path.join(dest, relative)
+    path = os.path.join(dest, relative.removeprefix("Frameworks/"))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as file:
         file.write(raw)

@@ -62,6 +62,13 @@ typedef void (*HuskKernariumFrameCallback)(void *context, void *pixelBuffer);
 int HuskKernariumMirrorFrames(HuskKernariumFrameCallback callback, void *context,
                               uint32_t maximumWidth, uint32_t framesPerSecond);
 
+/// Holds (nonzero) or releases (zero) every GPU request the guest makes.
+///
+/// iOS revokes the host GPU within seconds of the app leaving the foreground, so the screen
+/// holds before it becomes inactive and releases when it is active again. A hold of 1 is the
+/// ordinary one; it waits, two seconds at most, for a running camera video to stop.
+void HuskKernariumSetGPUHold(int held);
+
 /// Asks the running guest to stop. The `HuskKernariumRun` call returns shortly after.
 void HuskKernariumRequestStop(void);
 
