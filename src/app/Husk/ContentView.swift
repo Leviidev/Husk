@@ -146,6 +146,7 @@ struct ContentView: View {
                                 })
                     .opacity(showGuestScreen ? 1 : 0)
                     .allowsHitTesting(showGuestScreen)
+                    .huskHideSystemOverlays(showGuestScreen)
             }
 
             // Android opened from the home screen wears no Husk chrome, which is
@@ -358,13 +359,18 @@ struct ContentView: View {
         let entries = springboardEntries
         let topInset = ScreenInsets.current.top
         return ZStack(alignment: .top) {
-            SpringboardWallpaper()
             if #available(iOS 16.0, *), nativeHomeRequested, nativeHomeReady != false {
+                Color(red: 0.05, green: 0.06, blue: 0.10)
                 NativeSpringboard(entries: entries, topInset: topInset) { ready in
-                    if nativeHomeRequested { nativeHomeReady = ready }
+                    if nativeHomeRequested, nativeHomeReady != ready {
+                        nativeHomeReady = ready
+                        HuskLog.log("home", ready ? "Apple’s native home is ready" : "Native home unavailable; mounting the replica")
+                    }
                 }
             } else {
+                SpringboardWallpaper()
                 SpringboardView(entries: entries, topInset: topInset)
+                    .onAppear { HuskLog.log("home", "SwiftUI home replica mounted") }
             }
         }
         .accessibilityIdentifier("springboard")
@@ -770,8 +776,6 @@ struct GuestScreenView: View {
         // On the screen rather than the button: the chrome can hide while the
         // document picker is up, and an importer attached to a view that goes
         // away goes away with it.
-        .statusBarHidden(true)
-        .huskHideSystemOverlays()
         .sheet(isPresented: $showControls) {
             ControlsSheet(keyboard: $keyboard)
                 .huskDetents([.height(300)])

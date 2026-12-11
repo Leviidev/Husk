@@ -14,6 +14,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface HuskNativeHomeController : UIViewController
 + (nullable instancetype)makeController NS_SWIFT_NAME(make());
++ (nullable UIImage *)systemArtworkForBundleIdentifier:(NSString *)bundleIdentifier
+                                             pointSize:(CGFloat)pointSize
+                                                 scale:(CGFloat)scale NS_SWIFT_NAME(systemArtwork(bundleIdentifier:pointSize:scale:));
 @property (nonatomic, copy, nullable) void (^onReady)(BOOL available);
 @property (nonatomic) CGFloat dockMinimumHeight;
 @property (nonatomic, copy, nullable) void (^onOpen)(NSString *identifier, CGRect imageFrame);

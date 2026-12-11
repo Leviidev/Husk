@@ -87,6 +87,7 @@ static BOOL isFolderView(id view) {
 @property (nonatomic, copy) NSArray<HuskNativeHomeTile *> *pendingDock;
 @property (nonatomic) BOOL updateScheduled;
 @property (nonatomic) BOOL failed;
+@property (nonatomic, copy) NSString *lastStatusBarReport;
 - (void)setHomeEditing:(BOOL)editing;
 @end
 
@@ -144,12 +145,18 @@ static BOOL tileIsAvailable(id icon, SEL selector) { return YES; }
 static BOOL tileCannotLaunch(id icon, SEL selector, id location, id context) { return NO; }
 
 static CALayer *layerForTile(id icon, SEL selector, HuskIconImageInfo info, id traits, id context, NSUInteger options) {
-    UIImage *image = [objc_getAssociatedObject(icon, &tileKey) artwork];
+    HuskNativeHomeTile *tile = objc_getAssociatedObject(icon, &tileKey);
+    UIImage *image = tile.artwork;
     CALayer *layer = [CALayer layer];
     layer.contents = (__bridge id)image.CGImage;
     layer.contentsScale = image.scale;
     layer.contentsGravity = kCAGravityResizeAspectFill;
     layer.frame = (CGRect){CGPointZero, info.size};
+    if ([tile.identifier hasPrefix:@"system:"]) {
+        layer.cornerRadius = info.cornerRadius;
+        layer.cornerCurve = kCACornerCurveContinuous;
+        layer.masksToBounds = YES;
+    }
     return layer;
 }
 
@@ -333,7 +340,49 @@ static void updateListViews(UIView *view) {
     for (UIView *child in [view.subviews copy]) updateListViews(child);
 }
 
+static UIImage *applicationIcon(NSString *bundleIdentifier, CGFloat scale) {
+    SEL selector = NSSelectorFromString(@"_applicationIconImageForBundleIdentifier:format:scale:");
+    NSMethodSignature *signature = [UIImage methodSignatureForSelector:selector];
+    if (signature.numberOfArguments != 5 || signature.methodReturnType[0] != '@' ||
+        [signature getArgumentTypeAtIndex:2][0] != '@') return nil;
+    char formatType = [signature getArgumentTypeAtIndex:3][0];
+    char scaleType = [signature getArgumentTypeAtIndex:4][0];
+    if (!strchr("iIqQ", formatType) || !strchr("fd", scaleType)) return nil;
+    NSInvocation *invocation = [NSInvocation invocationWithMethodSignature:signature];
+    invocation.target = UIImage.class;
+    invocation.selector = selector;
+    NSInteger format = 2;
+    int compactFormat = (int)format;
+    float compactScale = (float)scale;
+    [invocation setArgument:&bundleIdentifier atIndex:2];
+    [invocation setArgument:formatType == 'i' || formatType == 'I' ? (void *)&compactFormat : (void *)&format atIndex:3];
+    [invocation setArgument:scaleType == 'f' ? (void *)&compactScale : (void *)&scale atIndex:4];
+    [invocation invoke];
+    __unsafe_unretained id value = nil;
+    [invocation getReturnValue:&value];
+    return [value isKindOfClass:UIImage.class] ? value : nil;
+}
+
 @implementation HuskNativeHomeController
++ (UIImage *)systemArtworkForBundleIdentifier:(NSString *)bundleIdentifier pointSize:(CGFloat)pointSize scale:(CGFloat)scale {
+    @try {
+        UIImage *image = applicationIcon(bundleIdentifier, scale);
+        CGImageRef pixels = image.CGImage;
+        if (!pixels || !CGImageGetWidth(pixels) || !CGImageGetHeight(pixels)) return nil;
+        UIImage *placeholder = applicationIcon(@"org.husk.missing-system-icon", scale);
+        if (placeholder && [UIImagePNGRepresentation(image) isEqualToData:UIImagePNGRepresentation(placeholder)]) return nil;
+        CGSize size = CGSizeMake(pointSize, pointSize);
+        UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+        format.scale = scale;
+        return [[[UIGraphicsImageRenderer alloc] initWithSize:size format:format]
+            imageWithActions:^(UIGraphicsImageRendererContext *context) {
+                [image drawInRect:(CGRect){CGPointZero, size}];
+            }];
+    } @catch (NSException *exception) {
+        return nil;
+    }
+}
+
 + (instancetype)makeController {
     static BOOL available;
     static dispatch_once_t once;
@@ -386,6 +435,17 @@ static void updateListViews(UIView *view) {
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     [self scheduleUpdate];
+    if (self.folder.viewIfLoaded && !self.folder.viewIfLoaded.hidden) {
+        UIStatusBarManager *bar = self.view.window.windowScene.statusBarManager;
+        if (bar) {
+            NSString *report = [NSString stringWithFormat:@"hidden=%d style=%ld frame=%@",
+                bar.statusBarHidden, (long)bar.statusBarStyle, NSStringFromCGRect(bar.statusBarFrame)];
+            if (![report isEqualToString:self.lastStatusBarReport]) {
+                self.lastStatusBarReport = report;
+                NSLog(@"Husk native home: iOS status bar %@", report);
+            }
+        }
+    }
 }
 
 - (void)replacePages:(NSArray<NSArray<HuskNativeHomeTile *> *> *)pages dock:(NSArray<HuskNativeHomeTile *> *)dock {
@@ -446,8 +506,8 @@ static void updateListViews(UIView *view) {
     if (first) [(id)self.folder setCurrentPageIndexToListDirectlyContainingIcon:first animated:NO];
     [self.folder.view setNeedsLayout];
     [self.folder.view layoutIfNeeded];
-    if (dock.count && self.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad &&
-        !fitEmbeddedDock(self.folder.view, self.dockMinimumHeight)) return NO;
+    if (self.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad &&
+        !fitEmbeddedDock(self.folder.view, self.dockMinimumHeight) && dock.count) return NO;
     updateListViews(self.folder.view);
     return YES;
 }

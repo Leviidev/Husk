@@ -15,13 +15,11 @@ struct NativeSpringboard: View {
     @Environment(\.displayScale) private var scale
     @State private var native: NativeBoard?
     @State private var removal: LibraryItem?
-
-    private var dock: [SpringboardEntry] { SpringboardApp.dock.map(SpringboardEntry.app) }
+    @State private var launchUnavailable: SystemHomeApp?
 
     var body: some View {
         GeometryReader { geometry in
-            let visible = entries + dock
-            let identity = visible.map {
+            let identity = entries.map {
                 TileRevision(id: $0.id, title: $0.title, path: $0.item?.iconPath, stamp: IconCache.stamp($0.item?.iconPath))
             }
             let key = BoardRevision(tiles: identity, scheme: scheme, scale: scale, appIcon: HuskAppIcon.current)
@@ -32,13 +30,16 @@ struct NativeSpringboard: View {
             let capacity = rows * Springboard.Metrics.columns
 
             if let native, native.revision == key {
-                let grid = Array(native.tiles.prefix(entries.count))
-                NativeFolder(board: native, capacity: capacity, pages: SpringboardPager.chunks(grid, size: capacity),
-                             dock: Array(native.tiles.suffix(dock.count)), onReady: onReady,
+                let pages = [native.systemTiles] + SpringboardPager.chunks(native.tiles, size: capacity)
+                NativeFolder(board: native, capacity: capacity, pages: pages, onReady: onReady,
                              open: { id, frame in
-                                 visible.first(where: { $0.id == id })?.open(from: frame)
+                                 if let app = SystemHomeApp.allCases.first(where: { $0.id == id }) {
+                                     openSystemApp(app)
+                                 } else {
+                                     entries.first(where: { $0.id == id })?.open(from: frame)
+                                 }
                              }, menu: { id, frame in
-                                 menu(for: visible.first(where: { $0.id == id }), frame: frame)
+                                 menu(for: entries.first(where: { $0.id == id }), frame: frame)
                              })
                     .accessibilityIdentifier("husk-native-home")
             }
@@ -48,13 +49,18 @@ struct NativeSpringboard: View {
                 .accessibilityHidden(true)
                 .task(id: key) {
                     guard native?.revision != key else { return }
-                    let tiles = await render(visible)
-                    guard !Task.isCancelled else { return }
-                    guard tiles.count == visible.count else {
+                    guard let systemTiles = systemTiles() else {
                         onReady(false)
                         return
                     }
-                    native = NativeBoard(revision: key, tiles: tiles)
+                    let tiles = await render(entries)
+                    guard !Task.isCancelled else { return }
+                    guard tiles.count == entries.count else {
+                        HuskLog.log("home", "Husk tile artwork incomplete")
+                        onReady(false)
+                        return
+                    }
+                    native = NativeBoard(revision: key, systemTiles: systemTiles, tiles: tiles)
                 }
         }
         .background {
@@ -66,6 +72,37 @@ struct NativeSpringboard: View {
                     ))
                     .allowsHitTesting(false)
             }
+        }
+        .alert(item: $launchUnavailable) { app in
+            Alert(title: Text("Can’t open \(app.title)"),
+                  message: Text("Open this app from the iOS Home Screen instead."),
+                  dismissButton: .default(Text("OK")))
+        }
+    }
+
+    private func systemTiles() -> [HuskNativeHomeTile]? {
+        var tiles: [HuskNativeHomeTile] = []
+        for app in SystemHomeApp.allCases {
+            guard let art = HuskNativeHomeController.systemArtwork(bundleIdentifier: app.rawValue,
+                                                                  pointSize: Springboard.Metrics.icon,
+                                                                  scale: scale),
+                  let pixels = art.cgImage else {
+                HuskLog.log("home", "IconServices artwork unavailable: \(app.rawValue)")
+                return nil
+            }
+            HuskLog.log("home", "IconServices artwork: \(app.rawValue) at \(pixels.width)×\(pixels.height)")
+            tiles.append(HuskNativeHomeTile(identifier: app.id, title: app.title, artwork: art))
+        }
+        return tiles
+    }
+
+    private func openSystemApp(_ app: SystemHomeApp) {
+        guard app == .settings, let url = URL(string: UIApplication.openSettingsURLString) else {
+            launchUnavailable = app
+            return
+        }
+        UIApplication.shared.open(url) { opened in
+            if !opened { launchUnavailable = app }
         }
     }
 
@@ -132,7 +169,6 @@ private struct NativeFolder: UIViewControllerRepresentable {
     let board: NativeBoard
     let capacity: Int
     let pages: [[HuskNativeHomeTile]]
-    let dock: [HuskNativeHomeTile]
     let onReady: (Bool) -> Void
     let open: (String, CGRect) -> Void
     let menu: (String, CGRect) -> [UIMenuElement]
@@ -159,12 +195,30 @@ private struct NativeFolder: UIViewControllerRepresentable {
         guard context.coordinator.revision != board.revision || context.coordinator.capacity != capacity else { return }
         context.coordinator.revision = board.revision
         context.coordinator.capacity = capacity
-        controller.replacePages(pages, dock: dock)
+        HuskLog.log("home", "Submitting \(pages.count) native pages, \(pages.first?.count ?? 0) icons on the first page, empty dock")
+        controller.replacePages(pages, dock: [])
+    }
+}
+
+private enum SystemHomeApp: String, CaseIterable, Identifiable {
+    case settings = "com.apple.Preferences"
+    case safari = "com.apple.mobilesafari"
+    case carPlay = "com.apple.CarPlayApp"
+
+    var id: String { "system:" + rawValue }
+
+    var title: String {
+        switch self {
+        case .settings: return "Settings"
+        case .safari: return "Safari"
+        case .carPlay: return "CarPlay"
+        }
     }
 }
 
 private struct NativeBoard {
     let revision: BoardRevision
+    let systemTiles: [HuskNativeHomeTile]
     let tiles: [HuskNativeHomeTile]
 }
 
