@@ -16,8 +16,6 @@ import UIKit
 struct SpringboardView: View {
     @ObservedObject private var store = TranslationLayerStore.shared
     @ObservedObject private var host = AndroidHost.shared
-    /// Not read here: it is what redraws the grid when a PS4 game is added.
-    @ObservedObject private var ps4 = PS4Store.shared
     @AppStorage("husk.nativeHome") private var nativeEnabled = Self.nativeByDefault
     @State private var nativeReady = false
     @State private var nativeEditing = false
@@ -47,8 +45,14 @@ struct SpringboardView: View {
     /// then the library, most recently used first -- the order the tabs already
     /// sort by, so a game you played last night is on the first page.
     private var entries: [SpringboardEntry] {
-        SpringboardApp.grid.map { SpringboardEntry.app($0) }
-            + Launcher.byRecent(Launcher.items(store: store, host: host)).map { SpringboardEntry.item($0) }
+        let apps = Launcher.items(store: store, host: host).filter {
+            switch $0 {
+            case .game, .app: return true
+            case .ps4, .android: return false
+            }
+        }
+        return SpringboardApp.grid.map(SpringboardEntry.app)
+            + Launcher.byRecent(apps).map(SpringboardEntry.item)
     }
 
     var body: some View {
@@ -61,7 +65,7 @@ struct SpringboardView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.top, Springboard.Metrics.gridTop)
                 SpringboardDots(count: pageCount, page: page)
-                SpringboardDock()
+                if !SpringboardApp.dock.isEmpty { SpringboardDock() }
                 Color.clear.frame(height: Springboard.Metrics.dockBottom)
             }
             .opacity(nativeReady ? 0 : 1)

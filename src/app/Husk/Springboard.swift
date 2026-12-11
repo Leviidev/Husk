@@ -8,13 +8,11 @@ import UIKit
 ///
 /// iOS has no third-party home-screen replacement -- none of this is the phone's
 /// springboard, and pretending otherwise would be a lie about what iOS allows.
-/// It is Husk's own home screen: the first thing the app shows, with every game,
-/// app and built-in screen as an icon, so opening Husk stops starting with a tab
-/// bar and starts with the thing you were going to open anyway.
+/// It is Husk's own home screen: the first thing the app shows, with its setup
+/// tools and installed Android apps one tap away.
 ///
 /// On by default, because it is what 3.5 is. The old tab UI is one switch away in
-/// Settings > Appearance, and stays reachable from the home screen either way:
-/// the Husk icon opens it, tabs and all.
+/// Settings > Appearance.
 enum Springboard {
     static let key = "husk.springboard"
 
@@ -82,12 +80,13 @@ enum Springboard {
 /// screen. The Play client, Settings and the tab UI are these; so are the sheets
 /// Husk already shows for files, downloads and the account.
 enum SpringboardApp: String, CaseIterable, Identifiable {
-    case play, android, husk, settings, files, downloads, profile
+    case install, play, android, husk, settings, files, downloads, profile
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .install: return "Install"
         case .play: return "Play Store"
         case .android: return "Android"
         case .husk: return "Husk"
@@ -98,13 +97,8 @@ enum SpringboardApp: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The four the dock holds, as a home screen's dock holds the ones opened
-    /// most. Fixed for now: drag-to-reorder is phase 2, and a dock that
-    /// reordered itself by recent use would move under a thumb.
-    static let dock: [SpringboardApp] = [.play, .android, .husk, .settings]
-
-    /// What the grid holds: everything the dock does not.
-    static var grid: [SpringboardApp] { allCases.filter { !dock.contains($0) } }
+    static let grid: [SpringboardApp] = [.install, .play, .settings]
+    static let dock: [SpringboardApp] = []
 }
 
 /// One icon on the home screen: a built-in screen, or something from the library.
@@ -221,6 +215,8 @@ extension SpringboardState {
     static func open(_ app: SpringboardApp) {
         let router = Router.shared
         switch app {
+        case .install:
+            router.showImport = true
         case .play:
             shared.surface = .play
         case .settings:
