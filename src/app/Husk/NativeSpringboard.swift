@@ -49,14 +49,14 @@ struct NativeSpringboard: View {
                 .accessibilityHidden(true)
                 .task(id: key) {
                     guard native?.revision != key else { return }
-                    guard let systemTiles = systemTiles() else {
-                        onReady(false)
-                        return
-                    }
+                    let systemTiles = systemTiles()
                     let tiles = await render(entries)
                     guard !Task.isCancelled else { return }
-                    guard tiles.count == entries.count else {
-                        HuskLog.log("home", "Husk tile artwork incomplete")
+                    // A tile that cannot be rasterised is left off, the same as a
+                    // missing Apple icon: the board mounts with what it has rather
+                    // than falling back to a home screen with nothing on it.
+                    guard !tiles.isEmpty else {
+                        HuskLog.log("home", "no Husk tile artwork rendered")
                         onReady(false)
                         return
                     }
@@ -80,15 +80,20 @@ struct NativeSpringboard: View {
         }
     }
 
-    private func systemTiles() -> [HuskNativeHomeTile]? {
+    private func systemTiles() -> [HuskNativeHomeTile] {
         var tiles: [HuskNativeHomeTile] = []
         for app in SystemHomeApp.allCases {
+            // An Apple app this device does not have is left off the first page,
+            // not treated as a failure. CarPlay is the case that matters: it is
+            // not an iPadOS app, so IconServices has no artwork for it on an
+            // iPad, and one missing icon used to discard the whole native board
+            // and leave the replica behind it.
             guard let art = HuskNativeHomeController.systemArtwork(bundleIdentifier: app.rawValue,
                                                                   pointSize: Springboard.Metrics.icon,
                                                                   scale: scale),
                   let pixels = art.cgImage else {
-                HuskLog.log("home", "IconServices artwork unavailable: \(app.rawValue)")
-                return nil
+                HuskLog.log("home", "IconServices artwork unavailable: \(app.rawValue); leaving it off the first page")
+                continue
             }
             HuskLog.log("home", "IconServices artwork: \(app.rawValue) at \(pixels.width)×\(pixels.height)")
             tiles.append(HuskNativeHomeTile(identifier: app.id, title: app.title, artwork: art))
@@ -124,7 +129,10 @@ struct NativeSpringboard: View {
             } else {
                 image = rasterize(SpringboardIconArt(entry: entry, size: size))
             }
-            guard let image, image.cgImage != nil else { return [] }
+            guard let image, image.cgImage != nil else {
+                HuskLog.log("home", "tile artwork unavailable: \(entry.title); leaving it off")
+                continue
+            }
             tiles.append(HuskNativeHomeTile(identifier: entry.id, title: entry.title, artwork: image))
         }
         return tiles
