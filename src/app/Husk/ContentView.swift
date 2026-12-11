@@ -139,6 +139,9 @@ struct ContentView: View {
                                     // Every way out restores the bare guest, so the
                                     // next visit starts hidden again.
                                     guestChrome = false
+                                    // And lands on the home grid: whatever page the
+                                    // guest was opened from is done.
+                                    SpringboardState.returnHome()
                                 })
                     .opacity(showGuestScreen ? 1 : 0)
                     .allowsHitTesting(showGuestScreen)
@@ -269,9 +272,11 @@ struct ContentView: View {
         }
         // Android's own screens -- the start warning, the guest -- are the root's,
         // under any screen an icon opened: that screen steps aside for them rather
-        // than covering the thing the person just asked for.
-        .onChange(of: confirmAndroid) { showing in if showing { SpringboardState.shared.surface = nil } }
-        .onChange(of: showGuestScreen) { shown in if shown { SpringboardState.shared.surface = nil } }
+        // than covering the thing the person just asked for. The whole way home, not
+        // just the surface: a page left on the path keeps the home screen aside for
+        // a screen nobody can see.
+        .onChange(of: confirmAndroid) { showing in if showing { SpringboardState.returnHome() } }
+        .onChange(of: showGuestScreen) { shown in if shown { SpringboardState.returnHome() } }
         // A page popped back to the top of its stack is the home screen's again.
         .onChange(of: router.springboardPath) { path in
             if homeScreen, path.isEmpty, springboard.surface == .library { springboard.surface = nil }
@@ -417,6 +422,7 @@ struct ContentView: View {
             if showGuestScreen {
                 showGuestScreen = false
                 guestChrome = false
+                SpringboardState.returnHome()
             } else {
                 SpringboardState.returnHome()
                 router.library = []
