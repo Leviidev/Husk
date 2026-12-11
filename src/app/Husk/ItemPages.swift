@@ -762,6 +762,9 @@ struct AndroidSystemPage: View {
 
     private var note: String? {
         guard !running else { return nil }
+        // Why the last start did not happen, kept where the Start button is --
+        // a toast has gone by the time anyone weighs pressing it again.
+        if let failure = host.startFailure { return failure }
         switch guest.state {
         case .missing: return "Husk's Android runtime is about 760 MB. Android itself follows once it is installed."
         case .failed(let message): return message

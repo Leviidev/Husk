@@ -1514,6 +1514,7 @@ final class QemuRunner: ObservableObject {
             Task { @MainActor in
                 QemuRunner.shared.startRefusal = QemuStartRefusal(title: refusal.title,
                                                                   detail: refusal.detail)
+                AndroidHost.shared.startRefused(refusal.title)
                 AndroidHost.shared.say(refusal.title, refusal.detail, good: false)
             }
             isRunning = false

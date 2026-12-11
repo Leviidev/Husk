@@ -885,6 +885,8 @@ final class AndroidHost: ObservableObject {
 
     @Published private(set) var isReady = false
     @Published private(set) var status = "Starting Android…"
+    /// Why the last start was refused, if it was. Nil while a start is live.
+    @Published private(set) var startFailure: String?
     @Published private(set) var packages: [Package] = AndroidHost.loadCatalogue()
     @Published private(set) var busy: String?
     /// What just finished. Progress lives in `busy`; this is the sentence after.
@@ -892,6 +894,18 @@ final class AndroidHost: ObservableObject {
 
     func say(_ title: String, _ detail: String? = nil, good: Bool = true) {
         toast = Toast(title: title, detail: detail, good: good)
+    }
+
+    /// A start that will not happen: stop waiting for a guest that is not coming.
+    ///
+    /// `waitForReady` polls until the guest answers, and after a refusal it
+    /// never will. Left alone, the library keeps saying "Starting Android…" over
+    /// a start that has already ended, and every page that waits on `isReady`
+    /// stays disabled for the rest of the session.
+    func startRefused(_ why: String) {
+        startFailure = why
+        polling = false
+        status = why
     }
 
     private var polling = false
@@ -908,10 +922,13 @@ final class AndroidHost: ObservableObject {
     func waitForReady() {
         guard !polling, !isReady else { return }
         polling = true
+        startFailure = nil
         status = "Starting Android…"
         Task.detached { [weak self] in
             var attempt = 0
             while true {
+                // A refused start ends the wait. Nothing will ever answer.
+                if await self?.startFailure != nil { return }
                 attempt += 1
                 do {
                     // One round trip proves the whole path: the forward, the
