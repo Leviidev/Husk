@@ -26,7 +26,7 @@
 - (id)listAtIndex:(NSInteger)index;
 - (id)insertEmptyListAtIndex:(NSInteger)index;
 - (void)removeLastList;
-- (void)setRequiredTrailingEmptyListCount:(NSUInteger)count;
+- (void)setRequiredTrailingEmptyListCount:(NSInteger)count;
 - (NSArray *)icons;
 - (id)addIcon:(id)icon;
 - (void)removeIcon:(id)icon;
@@ -168,10 +168,25 @@ static id menuForTile(id manager, SEL selector, id view) {
 
 static BOOL showCloseBox(id manager, SEL selector, id view) { return NO; }
 
+static void keepExistingPages(id root, NSInteger pageCount) {
+    if ([root respondsToSelector:@selector(setRequiredTrailingEmptyListCount:)])
+        [root setRequiredTrailingEmptyListCount:0];
+    if (![root respondsToSelector:@selector(listAtIndex:)] || ![root respondsToSelector:@selector(removeLastList)]) return;
+    for (NSInteger count = [root listCount]; count > pageCount; count = [root listCount]) {
+        id list = [root listAtIndex:count - 1];
+        if (![list respondsToSelector:@selector(icons)] || [[list icons] count] != 0) break;
+        [root removeLastList];
+        if ([root listCount] >= count) break;
+    }
+}
+
 static void setEditing(id manager, SEL selector, BOOL editing, BOOL animated) {
+    HuskNativeHomeMenu *menu = objc_getAssociatedObject(manager, &homeKey);
+    id root = editing && menu.home ? [manager rootFolder] : nil;
+    NSInteger pageCount = [root respondsToSelector:@selector(listCount)] ? [root listCount] : 0;
     struct objc_super parent = { manager, class_getSuperclass(managerClass) };
     ((void (*)(struct objc_super *, SEL, BOOL, BOOL))objc_msgSendSuper)(&parent, selector, editing, animated);
-    HuskNativeHomeMenu *menu = objc_getAssociatedObject(manager, &homeKey);
+    if (pageCount > 0) keepExistingPages(root, pageCount);
     __weak HuskNativeHomeController *home = menu.home;
     dispatch_async(dispatch_get_main_queue(), ^{
         void (^onEditingChanged)(BOOL) = home.onEditingChanged;
