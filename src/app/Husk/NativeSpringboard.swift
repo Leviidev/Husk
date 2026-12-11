@@ -16,10 +16,6 @@ struct NativeSpringboard: View {
     @Environment(\.displayScale) private var scale
     @State private var native: NativeBoard?
     @State private var removal: LibraryItem?
-    @State private var showsCarPlayUnavailable = false
-
-    private static let carPlayBundleID = "com.apple.CarPlayApp"
-    private static let carPlayTileID = "system:" + carPlayBundleID
 
     var body: some View {
         GeometryReader { geometry in
@@ -38,11 +34,7 @@ struct NativeSpringboard: View {
                 let pages = [native.firstPage] + libraryPages
                 NativeFolder(controller: controller, board: native, capacity: capacity, pages: pages, onReady: onReady,
                              open: { id, frame in
-                                 if id == Self.carPlayTileID {
-                                     showsCarPlayUnavailable = true
-                                 } else {
-                                     entries.first(where: { $0.id == id })?.open(from: frame)
-                                 }
+                                 entries.first(where: { $0.id == id })?.open(from: frame)
                              }, menu: { id, frame in
                                  menu(for: entries.first(where: { $0.id == id }), frame: frame)
                              })
@@ -55,7 +47,7 @@ struct NativeSpringboard: View {
                 .task(id: key) {
                     guard native?.revision != key else { return }
                     let builtIns = entries.filter { $0.app != nil }
-                    var firstPage = await render(builtIns)
+                    let firstPage = await render(builtIns)
                     let libraryTiles = await render(entries.filter { $0.item != nil })
                     guard !Task.isCancelled else { return }
                     guard !firstPage.isEmpty, firstPage.count == builtIns.count else {
@@ -63,7 +55,6 @@ struct NativeSpringboard: View {
                         onReady(false)
                         return
                     }
-                    if let carPlay = carPlayTile() { firstPage.append(carPlay) }
                     native = NativeBoard(revision: key, firstPage: firstPage, libraryTiles: libraryTiles)
                 }
         }
@@ -77,19 +68,6 @@ struct NativeSpringboard: View {
                     .allowsHitTesting(false)
             }
         }
-        .alert("Can’t open CarPlay", isPresented: $showsCarPlayUnavailable) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Open CarPlay from the iOS Home Screen instead.")
-        }
-    }
-
-    private func carPlayTile() -> HuskNativeHomeTile? {
-        guard let image = systemArtwork(Self.carPlayBundleID, size: Springboard.Metrics.icon) else {
-            HuskLog.log("home", "IconServices artwork unavailable: \(Self.carPlayBundleID); leaving it off the first page")
-            return nil
-        }
-        return HuskNativeHomeTile(identifier: Self.carPlayTileID, title: "CarPlay", artwork: image)
     }
 
     private func systemArtwork(_ bundleID: String, size: CGFloat) -> UIImage? {

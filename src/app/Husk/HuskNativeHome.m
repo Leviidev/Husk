@@ -156,18 +156,12 @@ static BOOL tileIsAvailable(id icon, SEL selector) { return YES; }
 static BOOL tileCannotLaunch(id icon, SEL selector, id location, id context) { return NO; }
 
 static CALayer *layerForTile(id icon, SEL selector, HuskIconImageInfo info, id traits, id context, NSUInteger options) {
-    HuskNativeHomeTile *tile = objc_getAssociatedObject(icon, &tileKey);
-    UIImage *image = tile.artwork;
+    UIImage *image = [objc_getAssociatedObject(icon, &tileKey) artwork];
     CALayer *layer = [CALayer layer];
     layer.contents = (__bridge id)image.CGImage;
     layer.contentsScale = image.scale;
     layer.contentsGravity = kCAGravityResizeAspectFill;
     layer.frame = (CGRect){CGPointZero, info.size};
-    if ([tile.identifier hasPrefix:@"system:"]) {
-        layer.cornerRadius = info.cornerRadius;
-        layer.cornerCurve = kCACornerCurveContinuous;
-        layer.masksToBounds = YES;
-    }
     return layer;
 }
 
