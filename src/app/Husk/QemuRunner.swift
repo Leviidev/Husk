@@ -77,6 +77,17 @@ final class QemuRunner: ObservableObject {
     /// True when this session started from a saved machine rather than booting.
     @Published var restoredFromSnapshot = false
 
+    /// Whether this session booted Android from cold instead of restoring.
+    ///
+    /// The automatic save used to run only when no usable snapshot existed, on
+    /// the reasoning that there is no point writing over a machine that is
+    /// already saved. A cold boot is where that is wrong: a snapshot this
+    /// machine could not be restored into -- its RAM size does not map here,
+    /// say -- does not describe this session, and leaving it in place would
+    /// quietly discard everything done since. Saving replaces it, and the size
+    /// written beside the save is the size that maps.
+    nonisolated(unsafe) static var coldBooted = false
+
     /// Set when this run refused to start rather than attempt a guest that could
     /// not work. The boot screen shows it in place of progress, so a refusal is
     /// a message rather than a bar that never fills.
@@ -1671,6 +1682,7 @@ final class QemuRunner: ObservableObject {
             ? "restored a saved machine -- Android is already booted"
             : "no saved machine; booting Android from cold")
         QemuRunner.didRestore = restored
+        QemuRunner.coldBooted = !restored
         DispatchQueue.main.async { QemuRunner.shared.restoredFromSnapshot = restored }
         if restored && QemuRunner.glProven {
             // A GL snapshot was necessarily taken with the compositor stopped,
@@ -1820,17 +1832,22 @@ final class QemuRunner: ObservableObject {
                 // evidence attached -- by the rule it should have fired at 165s
                 // in the last session and there is nothing to say what stopped
                 // it.
+                // A snapshot this session could not restore is not a reason to
+                // skip the save: it describes a machine this one is not, and
+                // the session would otherwise be lost when it ends.
+                let alreadySaved = QemuRunner.shared.hasUsableSnapshot
+                    && !QemuRunner.coldBooted
                 if settled, QemuRunner.autoSaveEnabled, !QemuRunner.snapshotRequested,
-                   QemuRunner.shared.hasUsableSnapshot || !(quietWindows >= 3 || overdue) {
+                   alreadySaved || !(quietWindows >= 3 || overdue) {
                     HuskLog.log("snap", "not saving yet: quiet=\(quietWindows) "
                               + "overdue=\(overdue) "
-                              + "alreadyHaveOne=\(QemuRunner.shared.hasUsableSnapshot) "
+                              + "alreadyHaveOne=\(alreadySaved) "
                               + "(display \(QemuRunner.shared.snapshotDisplay ?? "none"))")
                 }
                 if settled, quietWindows >= 3 || overdue,
                    QemuRunner.autoSaveEnabled,
                    !QemuRunner.snapshotRequested,
-                   !QemuRunner.shared.hasUsableSnapshot {
+                   !alreadySaved {
                     QemuRunner.snapshotRequested = true
                     // Through saveState, never husk_snapshot_save directly.
                     //
