@@ -287,7 +287,7 @@ targets:
               codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --timestamp=none "$DST/$NAME"
             fi
           done
-          echo "Copied Kernarium runtime: $(ls "$DST" | grep -c '^KRuntime_\|Aot\|Mesa\|Kosmic' ) frameworks"
+          echo "Copied the Kernarium runtime into $DST"
         basedOnDependencyAnalysis: false
 
   # Built-in StikJIT's debugger (docs/06-built-in-jit.md). A process cannot

@@ -1167,7 +1167,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\n[ \"$PLATFORM_NAME\" = \"iphoneos\" ] || exit 0\nSRC=\"$SRCROOT/Frameworks/Kernarium\"\nframeworks=$(find \"$SRC\" -maxdepth 1 -name '*.framework' -type d 2>/dev/null || true)\n[ -n \"$frameworks\" ] || exit 0\nDST=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH\"\nmkdir -p \"$DST\"\nfor fw in $frameworks; do\n  NAME=$(basename \"$fw\")\n  rm -rf \"$DST/$NAME\"\n  ditto \"$fw\" \"$DST/$NAME\"\n  if [ -n \"$EXPANDED_CODE_SIGN_IDENTITY\" ] && [ \"$CODE_SIGNING_ALLOWED\" != \"NO\" ]; then\n    codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --timestamp=none \"$DST/$NAME\"\n  fi\ndone\necho \"Copied Kernarium runtime: $(ls \"$DST\" | grep -c '^KRuntime_\\|Aot\\|Mesa\\|Kosmic' ) frameworks\"\n";
+			shellScript = "set -e\n[ \"$PLATFORM_NAME\" = \"iphoneos\" ] || exit 0\nSRC=\"$SRCROOT/Frameworks/Kernarium\"\nframeworks=$(find \"$SRC\" -maxdepth 1 -name '*.framework' -type d 2>/dev/null || true)\n[ -n \"$frameworks\" ] || exit 0\nDST=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH\"\nmkdir -p \"$DST\"\nfor fw in $frameworks; do\n  NAME=$(basename \"$fw\")\n  rm -rf \"$DST/$NAME\"\n  ditto \"$fw\" \"$DST/$NAME\"\n  if [ -n \"$EXPANDED_CODE_SIGN_IDENTITY\" ] && [ \"$CODE_SIGNING_ALLOWED\" != \"NO\" ]; then\n    codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --timestamp=none \"$DST/$NAME\"\n  fi\ndone\necho \"Copied the Kernarium runtime into $DST\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
