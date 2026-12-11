@@ -770,6 +770,7 @@ enum ScreenInsets {
 struct SpringboardRoute: View {
     let surface: SpringboardState.Surface
     @ObservedObject private var router = Router.shared
+    @ObservedObject private var incoming = IncomingFiles.shared
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -793,6 +794,13 @@ struct SpringboardRoute: View {
         .sheet(isPresented: $router.showDownloads) { DownloadsTab() }
         .sheet(isPresented: $router.showProfile) { ProfileView() }
         .sheet(isPresented: $router.showImport) { ImportView() }
+        // Where a picked or shared APK goes. A sheet asked for by the root would be
+        // asked for by a view this screen covers, so this screen asks instead.
+        .sheet(isPresented: Binding(get: { !incoming.waiting.isEmpty },
+                                    set: { if !$0 { incoming.discard() } })) {
+            IncomingChooser()
+                .huskDetents([.medium], dragIndicator: true)
+        }
     }
 }
 
