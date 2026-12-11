@@ -18,6 +18,16 @@ struct SpringboardView: View {
     @ObservedObject private var host = AndroidHost.shared
     /// Not read here: it is what redraws the grid when a PS4 game is added.
     @ObservedObject private var ps4 = PS4Store.shared
+    @AppStorage("husk.nativeHome") private var nativeEnabled = Self.nativeByDefault
+    @State private var nativeReady = false
+
+    private static var nativeByDefault: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        false
+        #endif
+    }
 
     @State private var page = 0
     /// How many pages the grid came out as, which is what the dots draw. The grid
@@ -35,7 +45,7 @@ struct SpringboardView: View {
 
     var body: some View {
         let insets = ScreenInsets.current
-        ZStack {
+        ZStack(alignment: .top) {
             SpringboardWallpaper()
             VStack(spacing: 0) {
                 SpringboardStatusBar(topInset: insets.top)
@@ -46,9 +56,23 @@ struct SpringboardView: View {
                 SpringboardDock()
                 Color.clear.frame(height: Springboard.Metrics.dockBottom)
             }
+            .opacity(nativeReady ? 0 : 1)
+            .allowsHitTesting(!nativeReady)
+            .accessibilityHidden(nativeReady)
+
+            if #available(iOS 27.0, *), nativeEnabled {
+                NativeSpringboard(entries: entries, topInset: insets.top, ready: $nativeReady)
+                if nativeReady {
+                    SpringboardStatusBar(topInset: insets.top)
+                        .allowsHitTesting(false)
+                }
+            }
         }
         .ignoresSafeArea()
         .accessibilityIdentifier("springboard")
+        .onChange(of: nativeEnabled) { enabled in
+            if !enabled { nativeReady = false }
+        }
     }
 }
 
@@ -321,7 +345,7 @@ struct SpringboardPager: View {
         if page >= pageCount { page = pageCount - 1 }
     }
 
-    private static func chunks(_ entries: [SpringboardEntry], size: Int) -> [[SpringboardEntry]] {
+    static func chunks<Entry>(_ entries: [Entry], size: Int) -> [[Entry]] {
         guard size > 0, entries.count > size else { return [entries] }
         return stride(from: 0, to: entries.count, by: size).map {
             Array(entries[$0 ..< min($0 + size, entries.count)])

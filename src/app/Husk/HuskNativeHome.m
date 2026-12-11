@@ -1,0 +1,332 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#import "HuskNativeHome.h"
+#import <dlfcn.h>
+#import <objc/message.h>
+#import <objc/runtime.h>
+
+@implementation HuskNativeHomeTile
+- (instancetype)initWithIdentifier:(NSString *)identifier title:(NSString *)title artwork:(UIImage *)artwork {
+    if (!(self = [super init])) return nil;
+    _identifier = [identifier copy];
+    _title = [title copy];
+    _artwork = artwork;
+    return self;
+}
+@end
+
+@interface NSObject (HuskNativeHome)
+- (instancetype)initWithLeafIdentifier:(NSString *)identifier applicationBundleID:(NSString *)bundleID;
+- (void)setIconModel:(id)model;
+- (void)setContentVisibility:(NSUInteger)visibility;
+- (UIViewController *)rootViewController;
+- (id)rootFolder;
+- (id)dock;
+- (NSInteger)listCount;
+- (id)listAtIndex:(NSInteger)index;
+- (id)insertEmptyListAtIndex:(NSInteger)index;
+- (void)removeLastList;
+- (void)setRequiredTrailingEmptyListCount:(NSUInteger)count;
+- (NSArray *)icons;
+- (id)addIcon:(id)icon;
+- (void)removeIcon:(id)icon;
+- (void)setTodayViewPageHidden:(BOOL)hidden;
+- (void)setTrailingCustomViewPageHidden:(BOOL)hidden;
+- (void)setCurrentPageIndexToListDirectlyContainingIcon:(id)icon animated:(BOOL)animated;
+- (void)layoutIconsIfNeededUsingAnimator:(nullable id)animator options:(NSUInteger)options;
+- (UIView *)iconImageView;
+- (id)icon;
+- (void)setEditing:(BOOL)editing animated:(BOOL)animated;
+- (BOOL)isEditing;
+@end
+
+typedef struct {
+    CGSize size;
+    CGFloat scale;
+    CGFloat cornerRadius;
+} HuskIconImageInfo;
+
+static Class tileClass;
+static Class managerClass;
+static Class listClass;
+static char tileKey;
+static char homeKey;
+
+@interface HuskNativeHomeMenu : NSObject
+@property (nonatomic, weak) HuskNativeHomeController *home;
+- (CGRect)imageFrame:(UIView *)view;
+- (BOOL)openIconView:(UIView *)view;
+@end
+
+@interface HuskNativeHomeController ()
+@property (nonatomic, strong) id manager;
+@property (nonatomic, strong) UIViewController *folder;
+@property (nonatomic, strong) HuskNativeHomeMenu *menu;
+@property (nonatomic, copy, nullable) NSArray<NSArray<HuskNativeHomeTile *> *> *pendingPages;
+@property (nonatomic, copy) NSArray<HuskNativeHomeTile *> *pendingDock;
+@property (nonatomic) BOOL updateScheduled;
+@property (nonatomic) BOOL failed;
+- (void)setHomeEditing:(BOOL)editing;
+@end
+
+@implementation HuskNativeHomeMenu
+- (CGRect)imageFrame:(UIView *)view {
+    UIView *image = [view respondsToSelector:@selector(iconImageView)] ? [(id)view iconImageView] : view;
+    return [image convertRect:image.bounds toView:nil];
+}
+
+- (BOOL)openIconView:(UIView *)view {
+    HuskNativeHomeTile *tile = objc_getAssociatedObject([(id)view icon], &tileKey);
+    if (!tile) return NO;
+    if (![self.home.manager isEditing] && self.home.onOpen) {
+        self.home.onOpen(tile.identifier, [self imageFrame:view]);
+    }
+    return YES;
+}
+
+- (BOOL)iconViewShouldBeginContextMenuPresentation:(UIView *)view {
+    return self.home != nil && ![self.home.manager isEditing];
+}
+
+- (UIContextMenuConfiguration *)contextMenuConfigurationForIconView:(UIView *)view atLocation:(CGPoint)location {
+    HuskNativeHomeTile *tile = objc_getAssociatedObject([(id)view icon], &tileKey);
+    if (!tile) return nil;
+    CGRect frame = [self imageFrame:view];
+    __weak HuskNativeHomeController *home = self.home;
+    return [UIContextMenuConfiguration configurationWithIdentifier:tile.identifier previewProvider:nil
+        actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggestedActions) {
+            HuskNativeHomeController *owner = home;
+            if (!owner) return nil;
+            NSMutableArray *actions = [NSMutableArray array];
+            if (owner.menuItems) [actions addObjectsFromArray:owner.menuItems(tile.identifier, frame)];
+            [actions addObject:[UIAction actionWithTitle:NSLocalizedString(@"Edit Home Screen", nil)
+                image:[UIImage systemImageNamed:@"square.grid.2x2"] identifier:nil handler:^(__kindof UIAction *action) {
+                    dispatch_async(dispatch_get_main_queue(), ^{ [home setHomeEditing:YES]; });
+                }]];
+            return [UIMenu menuWithChildren:actions];
+        }];
+}
+@end
+
+static id titleForTile(id icon, SEL selector) {
+    return [objc_getAssociatedObject(icon, &tileKey) title];
+}
+
+static id titleAtLocation(id icon, SEL selector, id location) {
+    return titleForTile(icon, selector);
+}
+
+static BOOL tileIsAvailable(id icon, SEL selector) { return YES; }
+static BOOL tileCannotLaunch(id icon, SEL selector, id location, id context) { return NO; }
+
+static CALayer *layerForTile(id icon, SEL selector, HuskIconImageInfo info, id traits, id context, NSUInteger options) {
+    UIImage *image = [objc_getAssociatedObject(icon, &tileKey) artwork];
+    CALayer *layer = [CALayer layer];
+    layer.contents = (__bridge id)image.CGImage;
+    layer.contentsScale = image.scale;
+    layer.contentsGravity = kCAGravityResizeAspectFill;
+    layer.frame = (CGRect){CGPointZero, info.size};
+    return layer;
+}
+
+static void openTile(id manager, SEL selector, UIView *view) {
+    HuskNativeHomeMenu *menu = objc_getAssociatedObject(manager, &homeKey);
+    if ([menu openIconView:view]) return;
+    struct objc_super parent = { manager, class_getSuperclass(managerClass) };
+    ((void (*)(struct objc_super *, SEL, UIView *))objc_msgSendSuper)(&parent, selector, view);
+}
+
+static void openTileWithModifiers(id manager, SEL selector, UIView *view, NSInteger flags) {
+    HuskNativeHomeMenu *menu = objc_getAssociatedObject(manager, &homeKey);
+    if ([menu openIconView:view]) return;
+    struct objc_super parent = { manager, class_getSuperclass(managerClass) };
+    ((void (*)(struct objc_super *, SEL, UIView *, NSInteger))objc_msgSendSuper)(&parent, selector, view, flags);
+}
+
+static id menuForTile(id manager, SEL selector, id view) {
+    if (objc_getAssociatedObject([view icon], &tileKey)) return objc_getAssociatedObject(manager, &homeKey);
+    struct objc_super parent = { manager, class_getSuperclass(managerClass) };
+    return ((id (*)(struct objc_super *, SEL, id))objc_msgSendSuper)(&parent, selector, view);
+}
+
+static BOOL showCloseBox(id manager, SEL selector, id view) { return NO; }
+
+static BOOL addOverride(Class child, Class base, NSString *name, const char *encoding, IMP imp) {
+    SEL selector = NSSelectorFromString(name);
+    Method method = class_getInstanceMethod(base, selector);
+    return method && strcmp(method_getTypeEncoding(method), encoding) == 0 &&
+        class_addMethod(child, selector, imp, encoding);
+}
+
+static BOOL loadNativeHome(void) {
+    NSOperatingSystemVersion os = NSProcessInfo.processInfo.operatingSystemVersion;
+    if (os.majorVersion != 27 || (os.minorVersion != 0 && os.minorVersion != 2)) return NO;
+    if (!dlopen("/System/Library/PrivateFrameworks/SpringBoardHome.framework/SpringBoardHome", RTLD_NOW | RTLD_LOCAL)) return NO;
+    Class baseTile = NSClassFromString(@"SBHApplicationIcon");
+    Class baseManager = NSClassFromString(@"SBHIconManager");
+    listClass = NSClassFromString(@"SBIconListView");
+    if (!baseTile || !baseManager || !listClass || !NSClassFromString(@"SBHIconModel") ||
+        ![baseTile instancesRespondToSelector:@selector(initWithLeafIdentifier:applicationBundleID:)] ||
+        ![listClass instancesRespondToSelector:@selector(layoutIconsIfNeededUsingAnimator:options:)] ||
+        ![listClass instancesRespondToSelector:@selector(setContentVisibility:)]) return NO;
+
+    Class tile = objc_allocateClassPair(baseTile, "HuskHomeLibraryIcon", 0);
+    Class manager = objc_allocateClassPair(baseManager, "HuskHomeIconManager", 0);
+    if (!tile || !manager ||
+        !addOverride(tile, baseTile, @"displayName", "@16@0:8", (IMP)titleForTile) ||
+        !addOverride(tile, baseTile, @"displayNameForLocation:", "@24@0:8@16", (IMP)titleAtLocation) ||
+        !addOverride(tile, baseTile, @"hasIconImage", "B16@0:8", (IMP)tileIsAvailable) ||
+        !addOverride(tile, baseTile, @"isLaunchEnabled", "B16@0:8", (IMP)tileIsAvailable) ||
+        !addOverride(tile, baseTile, @"performLaunchFromLocation:context:", "B32@0:8@16@24", (IMP)tileCannotLaunch) ||
+        !addOverride(tile, baseTile, @"makeIconLayerNativelyOrFromImageIfNecessaryWithInfo:traitCollection:context:options:",
+                     "@72@0:8{SBIconImageInfo={CGSize=dd}dd}16@48@56Q64", (IMP)layerForTile) ||
+        !addOverride(manager, baseManager, @"iconTapped:", "v24@0:8@16", (IMP)openTile) ||
+        !addOverride(manager, baseManager, @"iconTapped:modifierFlags:", "v32@0:8@16q24", (IMP)openTileWithModifiers) ||
+        !addOverride(manager, baseManager, @"contextMenuDelegateForIconView:", "@24@0:8@16", (IMP)menuForTile) ||
+        !addOverride(manager, baseManager, @"iconShouldAllowCloseBoxTap:", "B24@0:8@16", (IMP)showCloseBox)) {
+        if (tile) objc_disposeClassPair(tile);
+        if (manager) objc_disposeClassPair(manager);
+        return NO;
+    }
+    objc_registerClassPair(tile);
+    objc_registerClassPair(manager);
+    tileClass = tile;
+    managerClass = manager;
+    return YES;
+}
+
+static BOOL replaceIcons(id list, NSArray<HuskNativeHomeTile *> *tiles) {
+    if (![list respondsToSelector:@selector(icons)] || ![list respondsToSelector:@selector(removeIcon:)] ||
+        ![list respondsToSelector:@selector(addIcon:)]) return NO;
+    for (id icon in [[list icons] copy]) [list removeIcon:icon];
+    for (HuskNativeHomeTile *tile in tiles) {
+        NSString *identifier = [@"org.husk.home." stringByAppendingString:tile.identifier];
+        id icon = [[tileClass alloc] initWithLeafIdentifier:identifier applicationBundleID:identifier];
+        if (!icon) return NO;
+        objc_setAssociatedObject(icon, &tileKey, tile, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [list addIcon:icon];
+    }
+    return [[list icons] count] == tiles.count;
+}
+
+static void updateListViews(UIView *view) {
+    if ([view isKindOfClass:listClass]) {
+        [(id)view setContentVisibility:1];
+        [(id)view layoutIconsIfNeededUsingAnimator:nil options:0];
+    }
+    for (UIView *child in [view.subviews copy]) updateListViews(child);
+}
+
+@implementation HuskNativeHomeController
++ (instancetype)makeController {
+    static BOOL available;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ available = loadNativeHome(); });
+    if (!available) return nil;
+    @try {
+        id manager = [managerClass new];
+        if (![manager respondsToSelector:@selector(setIconModel:)] || ![manager respondsToSelector:@selector(rootViewController)] ||
+            ![manager respondsToSelector:@selector(setContentVisibility:)] || ![manager respondsToSelector:@selector(rootFolder)] ||
+            ![manager respondsToSelector:@selector(setEditing:animated:)] || ![manager respondsToSelector:@selector(isEditing)]) return nil;
+        [manager setIconModel:[NSClassFromString(@"SBHIconModel") new]];
+        [manager setContentVisibility:1];
+        UIViewController *folder = [manager rootViewController];
+        if (![folder respondsToSelector:@selector(setCurrentPageIndexToListDirectlyContainingIcon:animated:)]) return nil;
+        HuskNativeHomeController *home = [HuskNativeHomeController new];
+        home.manager = manager;
+        home.folder = folder;
+        home.menu = [HuskNativeHomeMenu new];
+        home.menu.home = home;
+        objc_setAssociatedObject(manager, &homeKey, home.menu, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return home;
+    } @catch (NSException *exception) {
+        return nil;
+    }
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.clearColor;
+    [self addChildViewController:self.folder];
+    self.folder.view.frame = self.view.bounds;
+    self.folder.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.folder.view.hidden = YES;
+    [self.view addSubview:self.folder.view];
+    [self.folder didMoveToParentViewController:self];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [self scheduleUpdate];
+}
+
+- (void)replacePages:(NSArray<NSArray<HuskNativeHomeTile *> *> *)pages dock:(NSArray<HuskNativeHomeTile *> *)dock {
+    self.pendingPages = pages;
+    self.pendingDock = dock;
+    [self scheduleUpdate];
+}
+
+- (void)scheduleUpdate {
+    if (self.failed || self.updateScheduled || !self.pendingPages || !self.viewIfLoaded.window ||
+        CGRectIsEmpty(self.view.bounds)) return;
+    self.updateScheduled = YES;
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf applyUpdate]; });
+}
+
+- (void)applyUpdate {
+    self.updateScheduled = NO;
+    NSArray *pages = self.pendingPages;
+    NSArray *dock = self.pendingDock;
+    self.pendingPages = nil;
+    BOOL ready = NO;
+    @try {
+        ready = [self setPages:pages dock:dock];
+    } @catch (NSException *exception) {
+        NSLog(@"Husk native home rejected by SpringBoardHome: %@", exception.name);
+    }
+    self.failed = !ready;
+    self.folder.view.hidden = !ready;
+    if (self.onReady) self.onReady(ready);
+}
+
+- (BOOL)setPages:(NSArray<NSArray<HuskNativeHomeTile *> *> *)pages dock:(NSArray<HuskNativeHomeTile *> *)dock {
+    id root = [self.manager rootFolder];
+    if (![root respondsToSelector:@selector(listCount)] || ![root respondsToSelector:@selector(listAtIndex:)] ||
+        ![root respondsToSelector:@selector(insertEmptyListAtIndex:)] || ![root respondsToSelector:@selector(removeLastList)] ||
+        ![root respondsToSelector:@selector(setRequiredTrailingEmptyListCount:)] || ![root respondsToSelector:@selector(dock)]) return NO;
+    if ([self.folder respondsToSelector:@selector(setTodayViewPageHidden:)])
+        [(id)self.folder setTodayViewPageHidden:YES];
+    if ([self.folder respondsToSelector:@selector(setTrailingCustomViewPageHidden:)])
+        [(id)self.folder setTrailingCustomViewPageHidden:YES];
+    [root setRequiredTrailingEmptyListCount:0];
+    NSInteger count = [root listCount];
+    NSInteger desired = MAX((NSInteger)pages.count, 1);
+    for (NSInteger i = count; i > desired; i--) [root removeLastList];
+    for (NSInteger i = count; i < desired; i++) if (![root insertEmptyListAtIndex:i]) return NO;
+    if ([root listCount] != desired) return NO;
+
+    id first = nil;
+    for (NSInteger i = 0; i < desired; i++) {
+        id list = [root listAtIndex:i];
+        if (!replaceIcons(list, i < (NSInteger)pages.count ? pages[i] : @[])) return NO;
+        if (!first) first = [[list icons] firstObject];
+    }
+    if (!replaceIcons([root dock], dock)) return NO;
+    if (first) [(id)self.folder setCurrentPageIndexToListDirectlyContainingIcon:first animated:NO];
+    [self.folder.view setNeedsLayout];
+    [self.folder.view layoutIfNeeded];
+    updateListViews(self.folder.view);
+    return YES;
+}
+
+- (void)setHomeEditing:(BOOL)editing {
+    @try {
+        [self.manager setEditing:editing animated:YES];
+    } @catch (NSException *exception) {
+        self.failed = YES;
+        self.folder.view.hidden = YES;
+        if (self.onReady) self.onReady(NO);
+    }
+}
+@end
