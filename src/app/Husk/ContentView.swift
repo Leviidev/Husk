@@ -43,15 +43,6 @@ struct ContentView: View {
     @AppStorage(Springboard.key) private var homeScreen = true
     @ObservedObject private var springboard = SpringboardState.shared
     @State private var needsAccessibleReplica = Self.assistiveNavigationActive
-    /// What the home screen has open, and how far it has grown. Kept for a moment
-    /// after it closes so it can shrink back into the icon that opened it.
-    @State private var shownSurface: SpringboardState.Surface?
-    @State private var surfaceScale: CGFloat = 1
-    @State private var launchScale: CGFloat = 0.16
-    @State private var surfaceAnchor = UnitPoint.center
-    /// Counts openings, so a close that is still animating cannot clear a surface
-    /// that has been opened since -- the same screen twice is still two launches.
-    @State private var surfaceGeneration = 0
     /// Whether Android's own pill is showing over a guest opened from the home
     /// screen: it holds the keyboard, the console and the way out, so it is put
     /// away by default and brought back with a pull down from the top edge.
@@ -112,7 +103,6 @@ struct ContentView: View {
                     .opacity(springboardUp ? 1 : 0)
                     .allowsHitTesting(springboardUp)
                     .animation(.snappy(duration: 0.22), value: springboardUp)
-                springboardSurface
             }
 
             // Multitasking: an app in a window over everything else in Husk (AppWindows.swift).
@@ -382,30 +372,6 @@ struct ContentView: View {
             || !router.springboardPath.isEmpty || !router.home.isEmpty || !router.library.isEmpty
     }
 
-    /// What the home screen has opened: the Play client, Settings, or a game's
-    /// page in a stack of its own, over the tabs -- drawn at whatever size the
-    /// launch has reached, anchored on the icon it came from.
-    @ViewBuilder private var springboardSurface: some View {
-        if homeScreen, let surface = shownSurface {
-            surfaceContent(surface)
-                .scaleEffect(surfaceScale, anchor: surfaceAnchor)
-                .zIndex(10)
-        }
-    }
-
-    @ViewBuilder private func surfaceContent(_ surface: SpringboardState.Surface) -> some View {
-        switch surface {
-        case .play:
-            SpringboardSurface { StoreView() }
-        case .settings:
-            SpringboardSurface { SettingsTab() }
-        case .library:
-            SpringboardLibrarySurface()
-        case .husk:
-            EmptyView()
-        }
-    }
-
     /// Open or close a screen from the home screen the way a phone does it.
     ///
     /// An app does not slide up from the bottom on iOS: the screen starts as small
@@ -417,37 +383,16 @@ struct ContentView: View {
     /// (`GamePage.play`): a launch splash that stays up until the game's surface is
     /// ready belongs there, between this zoom and the game's first frame.
     private func transition(to surface: SpringboardState.Surface?) {
-        if let surface {
-            HuskLog.log("home", "presenting \(surface.rawValue); origin \(String(describing: springboard.launchOrigin)); up=\(springboardUp) home=\(homeScreen)")
-            surfaceGeneration += 1
-            let bounds = ScreenBounds.current
-            if let origin = springboard.launchOrigin, bounds.width > 0 {
-                surfaceAnchor = UnitPoint(x: min(max(origin.center.x / bounds.width, 0), 1),
-                                          y: min(max(origin.center.y / bounds.height, 0), 1))
-                launchScale = max(0.05, origin.side / bounds.width)
-            } else {
-                surfaceAnchor = .center
-                launchScale = 0.9
-            }
-            surfaceScale = launchScale
-            shownSurface = surface
-            // A frame later: the spring needs somewhere to come from, and a view
-            // that is built already at full size has nowhere.
-            DispatchQueue.main.async {
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { surfaceScale = 1 }
-            }
-        } else {
-            guard shownSurface != nil else { return }
-            let generation = surfaceGeneration
-            withAnimation(.easeIn(duration: 0.22)) { surfaceScale = launchScale }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
-                // Another icon opened while this one was shrinking: it owns the
-                // screen now, and must not be pulled away by this close.
-                guard surfaceGeneration == generation else { return }
-                shownSurface = nil
-                surfaceScale = 1
-            }
+        guard let surface else {
+            SpringboardModal.dismiss()
+            return
         }
+        let origin = springboard.launchOrigin.map {
+            CGRect(x: $0.center.x - $0.side / 2, y: $0.center.y - $0.side / 2,
+                   width: $0.side, height: $0.side)
+        }
+        HuskLog.log("home", "presenting \(surface.rawValue); origin \(String(describing: origin)); home=\(homeScreen)")
+        SpringboardModal.present(surface, origin: origin)
     }
 
     /// Back to the home screen, as the home indicator does on a phone.
