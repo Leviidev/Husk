@@ -61,7 +61,14 @@ final class IncomingFiles: ObservableObject {
             + urls.filter { !Self.isPS4GameFolder($0) }.flatMap(Self.packages(in:))
         if !packages.isEmpty { installPS4Packages(packages) }
         let wanted = urls.filter { Self.extensions.contains($0.pathExtension.lowercased()) }
-        guard !wanted.isEmpty else { return }
+        let skipped = urls.filter { !Self.extensions.contains($0.pathExtension.lowercased()) }
+        HuskLog.log("ui", "incoming: \(urls.count) picked, \(wanted.count) to ask about"
+            + (skipped.isEmpty ? "" : ", left alone: " + skipped.map(\.lastPathComponent).joined(separator: ", "))
+            + (ps4.isEmpty ? "" : "; \(ps4.count) PS4 game folder(s)") + (packages.isEmpty ? "" : "; \(packages.count) package(s)"))
+        guard !wanted.isEmpty else {
+            HuskLog.log("ui", "incoming: nothing among these is an APK, a bundle, or an OBB")
+            return
+        }
         take(wanted) { self.waiting += $0 }
     }
 
@@ -208,6 +215,7 @@ final class IncomingFiles: ObservableObject {
             }
             await MainActor.run {
                 self.preparing = nil
+                HuskLog.log("ui", "took in \(copies.count) of \(urls.count)")
                 if !copies.isEmpty { then(copies) }
             }
         }
@@ -217,8 +225,12 @@ final class IncomingFiles: ObservableObject {
     func sendToTranslationLayer() {
         let urls = waiting
         waiting = []
-        guard !urls.isEmpty else { return }
+        guard !urls.isEmpty else {
+            HuskLog.log("ui", "choice: translation layer, but nothing is waiting")
+            return
+        }
         // Moved, not copied: the copy here is Husk's own, and a game can be gigabytes.
+        HuskLog.log("ui", "choice: translation layer for \(urls.map(\.lastPathComponent)) -> \(TranslationLayer.root.path)")
         TranslationLayerStore.shared.add(urls, move: true)
     }
 
@@ -226,13 +238,24 @@ final class IncomingFiles: ObservableObject {
     func sendToAndroid() {
         let urls = waiting
         waiting = []
-        guard !urls.isEmpty else { return }
+        guard !urls.isEmpty else {
+            HuskLog.log("ui", "choice: Android, but nothing is waiting")
+            return
+        }
+        HuskLog.log("ui", "choice: Android for \(urls.map(\.lastPathComponent)); "
+            + "ready=\(AndroidHost.shared.isReady) busy=\(String(describing: AndroidHost.shared.busy))")
         forAndroid += urls
         installForAndroidIfReady()
     }
 
     func installForAndroidIfReady() {
-        guard AndroidHost.shared.isReady, AndroidHost.shared.busy == nil, !forAndroid.isEmpty else { return }
+        guard AndroidHost.shared.isReady, AndroidHost.shared.busy == nil, !forAndroid.isEmpty else {
+            if !forAndroid.isEmpty {
+                HuskLog.log("ui", "holding \(forAndroid.count) for Android: ready=\(AndroidHost.shared.isReady) "
+                    + "busy=\(String(describing: AndroidHost.shared.busy))")
+            }
+            return
+        }
         let urls = forAndroid
         forAndroid = []
         // An expansion file is not a package: Android's installer would refuse the whole set over it
@@ -242,6 +265,7 @@ final class IncomingFiles: ObservableObject {
     }
 
     func discard() {
+        if !waiting.isEmpty { HuskLog.log("ui", "discarded \(waiting.map(\.lastPathComponent))") }
         for url in waiting { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         waiting = []
     }
