@@ -370,7 +370,9 @@ struct ContentView: View {
             } else {
                 SpringboardWallpaper()
                 SpringboardView(entries: entries, topInset: topInset)
-                    .onAppear { HuskLog.log("home", "SwiftUI home replica mounted") }
+                    .onAppear {
+                        HuskLog.log("home", "SwiftUI home replica mounted: \(entries.count) icons, up=\(springboardUp), home=\(homeScreen)")
+                    }
             }
         }
         .accessibilityIdentifier("springboard")
