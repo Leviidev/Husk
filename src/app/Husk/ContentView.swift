@@ -42,7 +42,6 @@ struct ContentView: View {
     /// someone turned it off in Settings > Appearance.
     @AppStorage(Springboard.key) private var homeScreen = true
     @ObservedObject private var springboard = SpringboardState.shared
-    @AppStorage("husk.nativeHome") private var nativeHomeEnabled = Self.nativeHomeByDefault
     @State private var nativeHomeReady: Bool?
     @State private var needsAccessibleReplica = Self.assistiveNavigationActive
     /// What the home screen has open, and how far it has grown. Kept for a moment
@@ -336,19 +335,13 @@ struct ContentView: View {
 
     // MARK: home screen
 
-    private static var nativeHomeByDefault: Bool {
-        #if targetEnvironment(simulator)
-        true
-        #else
-        false
-        #endif
-    }
-
     private static var assistiveNavigationActive: Bool {
         UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
     }
 
-    private var nativeHomeRequested: Bool { homeScreen && nativeHomeEnabled && !needsAccessibleReplica }
+    private var nativeHomeRequested: Bool {
+        homeScreen && !needsAccessibleReplica && ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 24
+    }
 
     private var springboardEntries: [SpringboardEntry] {
         let apps = Launcher.items(store: tlStore, host: host).filter {
@@ -366,7 +359,7 @@ struct ContentView: View {
         let topInset = ScreenInsets.current.top
         return ZStack(alignment: .top) {
             SpringboardWallpaper()
-            if #available(iOS 27.0, *), nativeHomeRequested, nativeHomeReady != false {
+            if #available(iOS 16.0, *), nativeHomeRequested, nativeHomeReady != false {
                 NativeSpringboard(entries: entries, topInset: topInset) { ready in
                     if nativeHomeRequested { nativeHomeReady = ready }
                 }

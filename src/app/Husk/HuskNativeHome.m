@@ -275,7 +275,7 @@ static BOOL fitEmbeddedDock(UIView *root, CGFloat height) {
 
 static BOOL loadNativeHome(void) {
     NSOperatingSystemVersion os = NSProcessInfo.processInfo.operatingSystemVersion;
-    if (os.majorVersion != 27 || (os.minorVersion != 0 && os.minorVersion != 2)) return NO;
+    if (os.majorVersion < 24) return NO;
     if (!dlopen("/System/Library/PrivateFrameworks/SpringBoardHome.framework/SpringBoardHome", RTLD_NOW | RTLD_LOCAL)) return NO;
     Class baseTile = NSClassFromString(@"SBHApplicationIcon");
     Class baseManager = NSClassFromString(@"SBHIconManager");

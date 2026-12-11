@@ -5,7 +5,7 @@ import UIKit
 // MARK: - Native icon source
 
 /// Apple supplies the layout and icon views; Husk supplies every name, image, and action.
-@available(iOS 27.0, *)
+@available(iOS 16.0, *)
 struct NativeSpringboard: View {
     let entries: [SpringboardEntry]
     let topInset: CGFloat
@@ -127,7 +127,7 @@ struct NativeSpringboard: View {
     }
 }
 
-@available(iOS 27.0, *)
+@available(iOS 16.0, *)
 private struct NativeFolder: UIViewControllerRepresentable {
     let board: NativeBoard
     let capacity: Int
