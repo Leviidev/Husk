@@ -34,7 +34,13 @@ struct NativeSpringboard: View {
                 let pages = [native.firstPage] + libraryPages
                 NativeFolder(controller: controller, board: native, capacity: capacity, pages: pages, onReady: onReady,
                              open: { id, frame in
-                                 entries.first(where: { $0.id == id })?.open(from: frame)
+                                 guard let entry = entries.first(where: { $0.id == id }) else {
+                                     HuskLog.log("home", "tile action \(id) has no entry")
+                                     return
+                                 }
+                                 let route = entry.app.map { "app \($0.rawValue)" } ?? "library item"
+                                 HuskLog.log("home", "tile action \(id) -> \(route) from \(frame)")
+                                 entry.open(from: frame)
                              }, menu: { id, frame in
                                  menu(for: entries.first(where: { $0.id == id }), frame: frame)
                              })

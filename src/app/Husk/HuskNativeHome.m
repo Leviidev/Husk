@@ -61,6 +61,7 @@ static Class embeddedDockClass;
 static BOOL homeEditingAvailable;
 static char tileKey;
 static char homeKey;
+static char tileHomeKey;
 static char dockHeightKey;
 
 static id iconForView(id view) {
@@ -75,6 +76,13 @@ static HuskNativeHomeTile *tileForView(id view) {
 static BOOL isFolderView(id view) {
     return [iconForView(view) isKindOfClass:NSClassFromString(@"SBFolderIcon")];
 }
+
+@interface HuskWeakHome : NSObject
+@property (nonatomic, weak) HuskNativeHomeController *home;
+@end
+
+@implementation HuskWeakHome
+@end
 
 @interface HuskNativeHomeMenu : NSObject
 @property (nonatomic, weak) HuskNativeHomeController *home;
@@ -91,6 +99,9 @@ static BOOL isFolderView(id view) {
 @property (nonatomic) BOOL updateScheduled;
 @property (nonatomic) BOOL failed;
 @property (nonatomic, copy) NSString *lastStatusBarReport;
+@property (nonatomic, copy) NSString *lastLaunched;
+@property (nonatomic) NSTimeInterval lastLaunchedAt;
+- (BOOL)openTile:(HuskNativeHomeTile *)tile frame:(CGRect)frame;
 - (void)setHomeEditing:(BOOL)editing;
 @end
 
@@ -103,9 +114,7 @@ static BOOL isFolderView(id view) {
 - (BOOL)openIconView:(UIView *)view {
     HuskNativeHomeTile *tile = tileForView(view);
     if (!tile) return NO;
-    if (!managerIsEditing(self.home.manager) && self.home.onOpen) {
-        self.home.onOpen(tile.identifier, [self imageFrame:view]);
-    }
+    [self.home openTile:tile frame:[self imageFrame:view]];
     return YES;
 }
 
@@ -153,7 +162,40 @@ static id titleAtLocation(id icon, SEL selector, id location) {
 }
 
 static BOOL tileIsAvailable(id icon, SEL selector) { return YES; }
-static BOOL tileCannotLaunch(id icon, SEL selector, id location, id context) { return NO; }
+/// Where an icon's view is, so a launch can grow out of the tile that was tapped.
+static UIView *viewForIcon(UIView *root, id icon) {
+    id candidate = [root respondsToSelector:@selector(icon)] ? [(id)root icon] : nil;
+    if (candidate == icon) return root;
+    for (UIView *child in root.subviews) {
+        UIView *match = viewForIcon(child, icon);
+        if (match) return match;
+    }
+    return nil;
+}
+
+static void launchTile(id icon, SEL selector, id location, id context, BOOL performs) {
+    HuskNativeHomeTile *tile = objc_getAssociatedObject(icon, &tileKey);
+    HuskWeakHome *owner = tile ? objc_getAssociatedObject(icon, &tileHomeKey) : nil;
+    HuskNativeHomeController *home = owner.home;
+    if (!tile || !home) {
+        NSLog(@"Husk native home: launch of an icon Husk does not own");
+        return;
+    }
+    UIView *view = viewForIcon(home.view, icon);
+    CGRect frame = view ? [view convertRect:view.bounds toView:nil] : CGRectZero;
+    NSLog(@"Husk native home: %@ launch %@ frame %@", performs ? @"perform" : @"view", tile.identifier,
+          NSStringFromCGRect(frame));
+    [home openTile:tile frame:frame];
+}
+
+static BOOL performLaunchOfTile(id icon, SEL selector, id location, id context) {
+    launchTile(icon, selector, location, context, YES);
+    return YES;
+}
+
+static void viewLaunchOfTile(id icon, SEL selector, id location, id context) {
+    launchTile(icon, selector, location, context, NO);
+}
 
 static CALayer *layerForTile(id icon, SEL selector, HuskIconImageInfo info, id traits, id context, NSUInteger options) {
     UIImage *image = [objc_getAssociatedObject(icon, &tileKey) artwork];
@@ -163,6 +205,19 @@ static CALayer *layerForTile(id icon, SEL selector, HuskIconImageInfo info, id t
     layer.contentsGravity = kCAGravityResizeAspectFill;
     layer.frame = (CGRect){CGPointZero, info.size};
     return layer;
+}
+
+/// The same launch funnel, reached through the icon manager: it is the icon
+/// model's delegate, so a tap Apple hands to the model arrives here.
+static void launchIconFromModel(id manager, SEL selector, id model, id icon, id location, id context) {
+    HuskNativeHomeTile *tile = objc_getAssociatedObject(icon, &tileKey);
+    HuskWeakHome *owner = tile ? objc_getAssociatedObject(icon, &tileHomeKey) : nil;
+    if (tile && owner.home) {
+        [owner.home openTile:tile frame:CGRectZero];
+        return;
+    }
+    struct objc_super parent = { manager, class_getSuperclass(managerClass) };
+    ((void (*)(struct objc_super *, SEL, id, id, id, id))objc_msgSendSuper)(&parent, selector, model, icon, location, context);
 }
 
 static void openTile(id manager, SEL selector, UIView *view) {
@@ -227,6 +282,19 @@ static BOOL addOverride(Class child, Class base, NSString *name, const char *enc
         return NO;
     }
     return YES;
+}
+
+/// An override Apple may simply not have on this OS. Its absence is fine and is
+/// reported; a signature that changed shape is not, because the compiled
+/// callback would then be called with arguments it does not understand.
+static BOOL addOptionalOverrideForExisting(Class child, Class base, NSString *name, const char *encoding, IMP imp) {
+    SEL selector = NSSelectorFromString(name);
+    Method method = class_getInstanceMethod(base, selector);
+    if (!method) {
+        NSLog(@"Husk native home: %@ is absent from %@", name, NSStringFromClass(base));
+        return YES;
+    }
+    return addOverride(child, base, name, encoding, imp);
 }
 
 static BOOL managerIsEditing(id manager) {
@@ -334,9 +402,13 @@ static BOOL loadNativeHome(void) {
         !addOverride(tile, baseTile, @"displayNameForLocation:", "@24@0:8@16", (IMP)titleAtLocation) ||
         !addOverride(tile, baseTile, @"hasIconImage", "B16@0:8", (IMP)tileIsAvailable) ||
         !addOverride(tile, baseTile, @"isLaunchEnabled", "B16@0:8", (IMP)tileIsAvailable) ||
-        !addOverride(tile, baseTile, @"performLaunchFromLocation:context:", "B32@0:8@16@24", (IMP)tileCannotLaunch) ||
+        !addOverride(tile, baseTile, @"performLaunchFromLocation:context:", "B32@0:8@16@24", (IMP)performLaunchOfTile) ||
         !addOverride(tile, baseTile, @"makeIconLayerNativelyOrFromImageIfNecessaryWithInfo:traitCollection:context:options:",
                      "@72@0:8{SBIconImageInfo={CGSize=dd}dd}16@48@56Q64", (IMP)layerForTile) ||
+        !addOptionalOverrideForExisting(manager, baseManager, @"iconModel:launchIcon:fromLocation:context:",
+                                        "v48@0:8@16@24@32@40", (IMP)launchIconFromModel) ||
+        !addOptionalOverrideForExisting(tile, baseTile, @"launchFromLocation:context:",
+                                        "v32@0:8@16@24", (IMP)viewLaunchOfTile) ||
         !addOverride(manager, baseManager, @"iconTapped:", "v24@0:8@16", (IMP)openTile) ||
         !addOverride(manager, baseManager, @"iconTapped:modifierFlags:", "v32@0:8@16q24", (IMP)openTileWithModifiers) ||
         !addOverride(manager, baseManager, @"contextMenuDelegateForIconView:", "@24@0:8@16", (IMP)menuForTile) ||
@@ -355,7 +427,7 @@ static BOOL loadNativeHome(void) {
     return YES;
 }
 
-static BOOL replaceIcons(id list, NSArray<HuskNativeHomeTile *> *tiles) {
+static BOOL replaceIcons(id list, NSArray<HuskNativeHomeTile *> *tiles, HuskNativeHomeController *home) {
     if (![list respondsToSelector:@selector(icons)] || ![list respondsToSelector:@selector(removeIcon:)] ||
         ![list respondsToSelector:@selector(addIcon:)]) return NO;
     for (id icon in [[list icons] copy]) [list removeIcon:icon];
@@ -364,6 +436,9 @@ static BOOL replaceIcons(id list, NSArray<HuskNativeHomeTile *> *tiles) {
         id icon = [[tileClass alloc] initWithLeafIdentifier:identifier applicationBundleID:identifier];
         if (!icon) return NO;
         objc_setAssociatedObject(icon, &tileKey, tile, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        HuskWeakHome *owner = [HuskWeakHome new];
+        owner.home = home;
+        objc_setAssociatedObject(icon, &tileHomeKey, owner, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [list addIcon:icon];
     }
     return [[list icons] count] == tiles.count;
@@ -502,6 +577,23 @@ static UIImage *applicationIcon(NSString *bundleIdentifier, CGFloat scale) {
     }
 }
 
+- (BOOL)openTile:(HuskNativeHomeTile *)tile frame:(CGRect)frame {
+    if (!tile) return NO;
+    if (managerIsEditing(self.manager)) return NO;
+    NSString *last = self.lastLaunched;
+    NSTimeInterval since = CACurrentMediaTime() - self.lastLaunchedAt;
+    if ([tile.identifier isEqualToString:last] && since < 0.4) return NO;
+    self.lastLaunched = tile.identifier;
+    self.lastLaunchedAt = CACurrentMediaTime();
+    NSLog(@"Husk native home: opening %@", tile.identifier);
+    if (!self.onOpen) {
+        NSLog(@"Husk native home: no opener for %@", tile.identifier);
+        return NO;
+    }
+    self.onOpen(tile.identifier, frame);
+    return YES;
+}
+
 - (void)replacePages:(NSArray<NSArray<HuskNativeHomeTile *> *> *)pages dock:(NSArray<HuskNativeHomeTile *> *)dock {
     self.pendingPages = pages;
     self.pendingDock = dock;
@@ -560,10 +652,10 @@ static UIImage *applicationIcon(NSString *bundleIdentifier, CGFloat scale) {
     id first = nil;
     for (NSInteger i = 0; i < desired; i++) {
         id list = [root listAtIndex:i];
-        if (!replaceIcons(list, i < (NSInteger)pages.count ? pages[i] : @[])) return NO;
+        if (!replaceIcons(list, i < (NSInteger)pages.count ? pages[i] : @[], self)) return NO;
         if (!first) first = [[list icons] firstObject];
     }
-    if (!replaceIcons([root dock], dock)) return NO;
+    if (!replaceIcons([root dock], dock, self)) return NO;
     if (first) [(id)self.folder setCurrentPageIndexToListDirectlyContainingIcon:first animated:NO];
     [self.folder.view setNeedsLayout];
     [self.folder.view layoutIfNeeded];

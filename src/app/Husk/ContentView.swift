@@ -413,6 +413,7 @@ struct ContentView: View {
     /// ready belongs there, between this zoom and the game's first frame.
     private func transition(to surface: SpringboardState.Surface?) {
         if let surface {
+            HuskLog.log("home", "presenting \(surface.rawValue); origin \(String(describing: springboard.launchOrigin))")
             surfaceGeneration += 1
             let bounds = ScreenBounds.current
             if let origin = springboard.launchOrigin, bounds.width > 0 {
