@@ -41,6 +41,7 @@
 - (void)layoutIconsIfNeededUsingAnimator:(nullable id)animator options:(NSUInteger)options;
 - (UIView *)iconImageView;
 - (id)icon;
+- (instancetype)initWithIconView:(UIView *)iconView location:(CGPoint)location;
 - (void)setEditing:(BOOL)editing animated:(BOOL)animated;
 - (BOOL)isEditing;
 @end
@@ -115,9 +116,15 @@ static BOOL isFolderView(id view) {
 - (UIContextMenuConfiguration *)contextMenuConfigurationForIconView:(UIView *)view atLocation:(CGPoint)location {
     HuskNativeHomeTile *tile = tileForView(view);
     if (!tile) return nil;
+    Class contextClass = NSClassFromString(@"SBIconViewContextMenuContext");
+    Method initializer = class_getInstanceMethod(contextClass, @selector(initWithIconView:location:));
+    if (!initializer || strcmp(method_getTypeEncoding(initializer), "@40@0:8@16{CGPoint=dd}24") != 0) return nil;
+    id<NSCopying> context = [[contextClass alloc] initWithIconView:view location:location];
+    if (![(id)context respondsToSelector:@selector(identifier)] ||
+        ![(id)context conformsToProtocol:@protocol(NSCopying)]) return nil;
     CGRect frame = [self imageFrame:view];
     __weak HuskNativeHomeController *home = self.home;
-    return [UIContextMenuConfiguration configurationWithIdentifier:tile.identifier previewProvider:nil
+    return [UIContextMenuConfiguration configurationWithIdentifier:context previewProvider:nil
         actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggestedActions) {
             HuskNativeHomeController *owner = home;
             if (!owner) return nil;
