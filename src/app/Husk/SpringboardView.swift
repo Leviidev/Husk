@@ -922,39 +922,68 @@ private final class SpringboardRouteAnimator: NSObject, UIViewControllerAnimated
 @MainActor
 enum SpringboardModal {
     private static weak var shown: SpringboardRouteController?
+    /// The screen this app has open, so the same request arriving twice — a
+    /// published value re-emitted to a fresh subscription, say — opens one screen.
+    private static var openSurface: SpringboardState.Surface?
 
     static func present(_ surface: SpringboardState.Surface, origin: CGRect?) {
-        guard surface != .husk else { return }
-        let root = presenter()
-        guard let root else {
-            HuskLog.log("home", "no root controller to present \(surface.rawValue)")
-            return
-        }
-        if let shown, shown.rootView.surface == surface, shown.presentingViewController != nil { return }
-        if root.presentedViewController != nil {
-            HuskLog.log("home", "dismissing \(type(of: root.presentedViewController!)) before opening \(surface.rawValue)")
-            root.dismiss(animated: false)
-        }
-        let controller = SpringboardRouteController(surface: surface, origin: origin)
-        shown = controller
-        HuskLog.log("home", "present \(surface.rawValue) on \(type(of: root)) origin=\(String(describing: origin))")
-        root.present(controller, animated: true) {
-            HuskLog.log("home", "presented \(surface.rawValue); presented=\(root.presentedViewController != nil)")
+        guard surface != .husk, openSurface != surface else { return }
+        openSurface = surface
+        // Outside the state update that asked for it: UIKit refuses a presentation
+        // that starts mid-transition.
+        DispatchQueue.main.async {
+            guard openSurface == surface else { return }
+            guard let root = presenter() else {
+                HuskLog.log("home", "no root controller to present \(surface.rawValue)")
+                return
+            }
+            log(root, phase: "before")
+            let show = {
+                let controller = SpringboardRouteController(surface: surface, origin: origin)
+                shown = controller
+                HuskLog.log("home", "present \(surface.rawValue) on \(type(of: root)) origin=\(String(describing: origin))")
+                root.present(controller, animated: true) {
+                    HuskLog.log("home", "presented \(surface.rawValue); presented=\(root.presentedViewController != nil)")
+                    log(root, phase: "after")
+                }
+            }
+            if root.presentedViewController != nil {
+                HuskLog.log("home", "replacing \(type(of: root.presentedViewController!)) with \(surface.rawValue)")
+                root.dismiss(animated: false, completion: show)
+            } else {
+                show()
+            }
         }
     }
 
     static func dismiss() {
-        let root = presenter()
-        guard let root, let presented = root.presentedViewController as? SpringboardRouteController else {
+        guard openSurface != nil else { return }
+        openSurface = nil
+        DispatchQueue.main.async {
+            guard let root = presenter() else {
+                shown = nil
+                return
+            }
+            guard let presented = root.presentedViewController as? SpringboardRouteController else {
+                HuskLog.log("home", "nothing presented to dismiss")
+                shown = nil
+                return
+            }
+            HuskLog.log("home", "dismiss \(presented.rootView.surface.rawValue)")
+            root.dismiss(animated: true) {
+                HuskLog.log("home", "dismissed; root view on window=\(root.viewIfLoaded?.window != nil) "
+                    + "root=\(type(of: root))")
+            }
             shown = nil
-            return
         }
-        HuskLog.log("home", "dismiss \(presented.rootView.surface.rawValue)")
-        root.dismiss(animated: true) {
-            HuskLog.log("home", "dismissed; root view on window=\(root.viewIfLoaded?.window != nil) "
-                + "root=\(type(of: root))")
-        }
-        shown = nil
+    }
+
+    /// One line naming the state a presentation lands in: whichever of these is
+    /// false is why UIKit would drop it.
+    private static func log(_ root: UIViewController, phase: String) {
+        HuskLog.log("home", "presenter \(phase): window=\(root.viewIfLoaded?.window != nil) "
+            + "presented=\(String(describing: root.presentedViewController.map { type(of: $0) })) "
+            + "beingPresented=\(root.isBeingPresented) beingDismissed=\(root.isBeingDismissed)")
     }
 
     /// The controller a presentation can land on: the window's root, or whatever
