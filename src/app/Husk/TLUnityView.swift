@@ -540,13 +540,11 @@ final class TLUnityUIView: UIView, UIKeyInput {
             guard let text else { return }
             let s = String(cString: text)
             DispatchQueue.main.async {
-                guard let view = TLUnityUIView.cocosView, let root = view.window?.rootViewController else { return }
-                var top = root
-                while let p = top.presentedViewController { top = p }
+                guard let view = TLUnityUIView.cocosView else { return }
                 let sheet = UIActivityViewController(activityItems: [s], applicationActivities: nil)
                 sheet.popoverPresentationController?.sourceView = view
                 sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
-                top.present(sheet, animated: true)
+                HuskTop.present(sheet)
             }
         }, { orientation in
             HuskLog.log("tl", "java: the app asks for orientation \(orientation)")

@@ -297,7 +297,7 @@ struct ContentView: View {
         // `.onChange` drop the comparison, which is how a tap could open nothing.
         .onReceive(springboard.$surface.removeDuplicates()) { transition(to: $0) }
         .onChange(of: host.busy) { _ in incoming.installForAndroidIfReady() }
-        .sheet(isPresented: $jit.showSetup) { JITSetupFlow() }
+        .sheet(isPresented: rootSheet($jit.showSetup)) { JITSetupFlow() }
         // The built-in helper attaches while Husk stays in the foreground, so
         // there is no relaunch to trigger the region claim below; this is it.
         .onChange(of: jit.attachGeneration) { _ in evaluate() }

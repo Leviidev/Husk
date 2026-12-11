@@ -772,6 +772,7 @@ struct SpringboardRoute: View {
     @ObservedObject private var router = Router.shared
     @ObservedObject private var incoming = IncomingFiles.shared
     @ObservedObject private var apps = TranslationLayerStore.shared
+    @ObservedObject private var jit = JITCoordinator.shared
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -797,6 +798,9 @@ struct SpringboardRoute: View {
         .sheet(isPresented: $router.showDownloads) { DownloadsTab() }
         .sheet(isPresented: $router.showProfile) { ProfileView() }
         .sheet(isPresented: $router.showImport) { ImportView() }
+        // Turning JIT on is the one thing that cannot wait for the home screen: with
+        // the root's copy stood down, the walkthrough presents from this screen.
+        .sheet(isPresented: $jit.showSetup) { JITSetupFlow() }
         // Where a picked or shared APK goes. A sheet asked for by the root would be
         // asked for by a view this screen covers, so this screen asks instead.
         .sheet(isPresented: Binding(get: { !incoming.waiting.isEmpty },
@@ -1000,25 +1004,11 @@ enum SpringboardScreens {
     }
 
     /// A system alert, in the phone's own style: one title, one message, one way out.
-    ///
-    /// From the host when a screen it holds is up, so the alert lands above it, and
-    /// from the root otherwise -- while the home screen is showing there is no host
-    /// to present from, and a hidden one has no view of its own on screen.
+    /// Presented from wherever is in front, like every other popup.
     static func alert(title: String, message: String) {
-        guard let window = keyWindow, let root = window.rootViewController else {
-            HuskLog.log("home", "no window for the alert \"\(title)\"")
-            return
-        }
-        var presenter: UIViewController = root
-        if let host = existing(root: root), host.surface != nil {
-            presenter = host
-        } else if let shown = root.presentedViewController, !shown.isBeingDismissed {
-            presenter = shown
-        }
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
-        HuskLog.log("home", "alert \"\(title)\" from \(type(of: presenter))")
-        presenter.present(alert, animated: true)
+        HuskTop.present(alert)
     }
 
     private static var keyWindow: UIWindow? {
