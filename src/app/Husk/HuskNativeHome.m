@@ -52,6 +52,19 @@ static Class listClass;
 static char tileKey;
 static char homeKey;
 
+static id iconForView(id view) {
+    return [view respondsToSelector:@selector(icon)] ? [view icon] : nil;
+}
+
+static HuskNativeHomeTile *tileForView(id view) {
+    id icon = iconForView(view);
+    return icon ? objc_getAssociatedObject(icon, &tileKey) : nil;
+}
+
+static BOOL isFolderView(id view) {
+    return [iconForView(view) isKindOfClass:NSClassFromString(@"SBFolderIcon")];
+}
+
 @interface HuskNativeHomeMenu : NSObject
 @property (nonatomic, weak) HuskNativeHomeController *home;
 - (CGRect)imageFrame:(UIView *)view;
@@ -76,7 +89,7 @@ static char homeKey;
 }
 
 - (BOOL)openIconView:(UIView *)view {
-    HuskNativeHomeTile *tile = objc_getAssociatedObject([(id)view icon], &tileKey);
+    HuskNativeHomeTile *tile = tileForView(view);
     if (!tile) return NO;
     if (![self.home.manager isEditing] && self.home.onOpen) {
         self.home.onOpen(tile.identifier, [self imageFrame:view]);
@@ -89,7 +102,7 @@ static char homeKey;
 }
 
 - (UIContextMenuConfiguration *)contextMenuConfigurationForIconView:(UIView *)view atLocation:(CGPoint)location {
-    HuskNativeHomeTile *tile = objc_getAssociatedObject([(id)view icon], &tileKey);
+    HuskNativeHomeTile *tile = tileForView(view);
     if (!tile) return nil;
     CGRect frame = [self imageFrame:view];
     __weak HuskNativeHomeController *home = self.home;
@@ -106,6 +119,9 @@ static char homeKey;
             return [UIMenu menuWithChildren:actions];
         }];
 }
+
+- (UIView *)containerViewForPresentingContextMenuForIconView:(UIView *)view { return self.home.view; }
+- (UIView *)previewTargetContainerViewForIconView:(UIView *)view { return self.home.view; }
 @end
 
 static id titleForTile(id icon, SEL selector) {
@@ -131,20 +147,21 @@ static CALayer *layerForTile(id icon, SEL selector, HuskIconImageInfo info, id t
 
 static void openTile(id manager, SEL selector, UIView *view) {
     HuskNativeHomeMenu *menu = objc_getAssociatedObject(manager, &homeKey);
-    if ([menu openIconView:view]) return;
+    if ([menu openIconView:view] || !isFolderView(view)) return;
     struct objc_super parent = { manager, class_getSuperclass(managerClass) };
     ((void (*)(struct objc_super *, SEL, UIView *))objc_msgSendSuper)(&parent, selector, view);
 }
 
 static void openTileWithModifiers(id manager, SEL selector, UIView *view, NSInteger flags) {
     HuskNativeHomeMenu *menu = objc_getAssociatedObject(manager, &homeKey);
-    if ([menu openIconView:view]) return;
+    if ([menu openIconView:view] || !isFolderView(view)) return;
     struct objc_super parent = { manager, class_getSuperclass(managerClass) };
     ((void (*)(struct objc_super *, SEL, UIView *, NSInteger))objc_msgSendSuper)(&parent, selector, view, flags);
 }
 
 static id menuForTile(id manager, SEL selector, id view) {
-    if (objc_getAssociatedObject([view icon], &tileKey)) return objc_getAssociatedObject(manager, &homeKey);
+    if (tileForView(view)) return objc_getAssociatedObject(manager, &homeKey);
+    if (!isFolderView(view)) return nil;
     struct objc_super parent = { manager, class_getSuperclass(managerClass) };
     return ((id (*)(struct objc_super *, SEL, id))objc_msgSendSuper)(&parent, selector, view);
 }
@@ -221,7 +238,13 @@ static void updateListViews(UIView *view) {
 + (instancetype)makeController {
     static BOOL available;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ available = loadNativeHome(); });
+    dispatch_once(&once, ^{
+        @try {
+            available = loadNativeHome();
+        } @catch (NSException *exception) {
+            available = NO;
+        }
+    });
     if (!available) return nil;
     @try {
         id manager = [managerClass new];
@@ -294,12 +317,13 @@ static void updateListViews(UIView *view) {
     id root = [self.manager rootFolder];
     if (![root respondsToSelector:@selector(listCount)] || ![root respondsToSelector:@selector(listAtIndex:)] ||
         ![root respondsToSelector:@selector(insertEmptyListAtIndex:)] || ![root respondsToSelector:@selector(removeLastList)] ||
-        ![root respondsToSelector:@selector(setRequiredTrailingEmptyListCount:)] || ![root respondsToSelector:@selector(dock)]) return NO;
+        ![root respondsToSelector:@selector(dock)]) return NO;
     if ([self.folder respondsToSelector:@selector(setTodayViewPageHidden:)])
         [(id)self.folder setTodayViewPageHidden:YES];
     if ([self.folder respondsToSelector:@selector(setTrailingCustomViewPageHidden:)])
         [(id)self.folder setTrailingCustomViewPageHidden:YES];
-    [root setRequiredTrailingEmptyListCount:0];
+    if ([root respondsToSelector:@selector(setRequiredTrailingEmptyListCount:)])
+        [root setRequiredTrailingEmptyListCount:0];
     NSInteger count = [root listCount];
     NSInteger desired = MAX((NSInteger)pages.count, 1);
     for (NSInteger i = count; i > desired; i--) [root removeLastList];
