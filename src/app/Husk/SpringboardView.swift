@@ -820,7 +820,7 @@ private struct HomeExitButton: View {
     var body: some View {
         Button {
             HuskLog.log("home", "back to the home screen")
-            SpringboardState.shared.surface = nil
+            SpringboardState.returnHome()
         } label: {
             Image(systemName: "chevron.backward")
                 .font(.system(size: 17, weight: .semibold))
@@ -957,24 +957,81 @@ struct SpringboardRouteHostView: View {
 /// the app -- that page is Settings > Apps, for the work the tap is not for.
 private struct SpringboardGameLaunch: View {
     let app: TLApp?
-    @State private var playing = true
+    @State private var started = false
+    @State private var playing = false
+    @State private var preparing: String?
+    @State private var failure: String?
+    @State private var confirmQuit = false
 
     var body: some View {
-        Color.black.ignoresSafeArea()
-            .onAppear {
-                guard let app else {
-                    HuskLog.log("home", "game is gone; back to the home screen")
-                    SpringboardState.shared.surface = nil
-                    return
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let preparing {
+                VStack(spacing: 12) {
+                    ProgressView().tint(.white)
+                    Text(preparing).font(.subheadline).foregroundStyle(.white.opacity(0.75))
                 }
-                HuskLog.log("home", "launching \(app.label) from its icon")
             }
-            .fullScreenCover(isPresented: $playing, onDismiss: {
-                HuskLog.log("home", "\(app?.label ?? "game") closed; back to the home screen")
-                SpringboardState.shared.surface = nil
-            }) {
-                if let app { TLAttemptView(app: app) } else { Color.clear }
+        }
+        .onAppear(perform: begin)
+        .fullScreenCover(isPresented: $playing, onDismiss: {
+            HuskLog.log("home", "\(app?.label ?? "game") closed; back to the home screen")
+            SpringboardState.shared.surface = nil
+        }) {
+            if let app { TLAttemptView(app: app) } else { Color.clear }
+        }
+        .alert("Husk could not prepare \(app?.label ?? "this app")", isPresented: Binding(
+            get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK", role: .cancel) { SpringboardState.shared.surface = nil }
+        } message: {
+            Text(failure ?? "")
+        }
+        .confirmationDialog("Close Husk?", isPresented: $confirmQuit, titleVisibility: .visible) {
+            Button("Close Husk", role: .destructive) {
+                guard let app else { return }
+                Router.shared.switchTo(app.id)
+                CrashReport.gameEnded()
+                HuskLog.flushNow()
+                exit(0)
             }
+        } message: {
+            Text("\(blockedName) is still loaded and only one game can run per session. Husk closes; open it again and \(app?.label ?? "the app") starts by itself.")
+        }
+    }
+
+    @State private var blockedName = "Another game"
+
+    /// The launch a page would run, with the page left out: the app's own session
+    /// conflict, JIT-less preparation, Geode and the window preference all come from
+    /// the one shared sequence.
+    private func begin() {
+        guard !started else { return }
+        started = true
+        guard let app else {
+            HuskLog.log("home", "game is gone; back to the home screen")
+            SpringboardState.shared.surface = nil
+            return
+        }
+        let blocked = TLAppStartup.blockedBy(app)
+        HuskLog.log("home", "launching \(app.label) from its icon"
+            + (blocked.map { "; \($0) still holds this session" } ?? ""))
+        if let blocked {
+            blockedName = blocked
+            confirmQuit = true
+            return
+        }
+        TLAppStartup.play(app,
+                          progress: { preparing = $0 },
+                          fail: { preparing = nil; failure = $0 },
+                          started: {
+                              preparing = nil
+                              TLAppStartup.present(app) { playing = true }
+                              // In a window, the app is over Husk rather than instead
+                              // of it: the home screen is what it sits on.
+                              if !playing, AppWindows.shared.app?.id == app.id {
+                                  SpringboardState.shared.surface = nil
+                              }
+                          })
     }
 }
 

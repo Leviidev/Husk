@@ -267,6 +267,11 @@ struct ContentView: View {
                 showGuestScreen = true
             }
         }
+        // Android's own screens -- the start warning, the guest -- are the root's,
+        // under any screen an icon opened: that screen steps aside for them rather
+        // than covering the thing the person just asked for.
+        .onChange(of: confirmAndroid) { showing in if showing { SpringboardState.shared.surface = nil } }
+        .onChange(of: showGuestScreen) { shown in if shown { SpringboardState.shared.surface = nil } }
         // A page popped back to the top of its stack is the home screen's again.
         .onChange(of: router.springboardPath) { path in
             if homeScreen, path.isEmpty, springboard.surface == .library { springboard.surface = nil }
@@ -413,8 +418,7 @@ struct ContentView: View {
                 showGuestScreen = false
                 guestChrome = false
             } else {
-                springboard.surface = nil
-                router.springboardPath = []
+                SpringboardState.returnHome()
                 router.library = []
             }
         }

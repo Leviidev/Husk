@@ -307,6 +307,15 @@ extension SpringboardState {
         }
     }
 
+    /// Back to the home grid from a screen an icon opened.
+    ///
+    /// The screen goes and so does the page stack under it: leaving the path set
+    /// would have the home screen stepped aside for a page nobody can see.
+    static func returnHome() {
+        shared.surface = nil
+        Router.shared.springboardPath = []
+    }
+
     /// A library page, in the home screen's own stack: the same pages the tabs
     /// push, without the tabs behind them.
     ///

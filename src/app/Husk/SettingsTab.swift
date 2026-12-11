@@ -121,6 +121,10 @@ struct SettingsTab: View {
             .listStyle(.insetGrouped)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.large)
+            // Settings > Apps lists the installed apps and opens their pages, and a
+            // page links on to its settings and its report: those links need the
+            // destinations registered in this stack, as the Library's are in its own.
+            .libraryDestinations()
         }
     }
 
