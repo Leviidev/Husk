@@ -820,12 +820,12 @@ private struct HomeExitButton: View {
 
 /// Hosts a `SpringboardRoute` and grows it out of the icon that opened it.
 /// Holds the screen a home-screen icon opened, as a child of the window's root
-/// controller and a subview of the window itself.
+/// controller and the last subview of its view.
 ///
 /// Not a presentation. UIKit presentation is a state machine with a presenter to
 /// keep alive and a dismissal that can leave the home screen off the window;
-/// subview order is deterministic, and `bringSubviewToFront` is what puts this
-/// above Apple's board and above anything SwiftUI draws.
+/// subview order is deterministic, and being the last subview of the root is what
+/// puts this above Apple's board and above anything SwiftUI draws.
 final class SpringboardRouteHost: UIHostingController<SpringboardRouteHostView> {
     /// Where the tapped icon is, in window coordinates: what the screen grows out of.
     var origin: CGRect?
@@ -844,34 +844,34 @@ final class SpringboardRouteHost: UIHostingController<SpringboardRouteHostView> 
     /// visible, so it is re-asserted whenever this lays out.
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard !view.isHidden, let window = view.window, window.subviews.last !== view else { return }
-        window.bringSubviewToFront(view)
+        guard !view.isHidden, let parent = view.superview, parent.subviews.last !== view else { return }
+        parent.bringSubviewToFront(view)
     }
 
     private var state: RouteHostState { rootView.state }
 
     var surface: SpringboardState.Surface? { state.surface }
 
-    func show(_ surface: SpringboardState.Surface, origin: CGRect?, in window: UIWindow) {
+    func show(_ surface: SpringboardState.Surface, origin: CGRect?, in container: UIView) {
         self.origin = origin
-        view.frame = window.bounds
+        view.frame = container.bounds
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         state.surface = surface
         view.isHidden = false
-        window.bringSubviewToFront(view)
+        container.bringSubviewToFront(view)
         view.layoutIfNeeded()
         grow(from: origin)
-        log(window, event: "open \(surface.rawValue)")
+        log(container, event: "open \(surface.rawValue)")
     }
 
-    func hide(in window: UIWindow?) {
+    func hide(in container: UIView?) {
         guard !view.isHidden else { return }
         let finish = {
             self.state.surface = nil
             self.view.isHidden = true
             self.view.transform = .identity
             self.view.alpha = 1
-            if let window { self.log(window, event: "closed") }
+            if let parent = self.view.superview { self.log(parent, event: "closed") }
         }
         UIView.animate(withDuration: 0.24, delay: 0, options: .curveEaseIn) {
             self.shrinkToOrigin()
@@ -880,10 +880,10 @@ final class SpringboardRouteHost: UIHostingController<SpringboardRouteHostView> 
     }
 
     /// A line per change naming every fact that decides whether this is on top.
-    func log(_ window: UIWindow, event: String) {
+    func log(_ container: UIView, event: String) {
         HuskLog.log("home", "route host \(event): window=\(view.window != nil) frame=\(view.frame) "
-            + "hidden=\(view.isHidden) subviews=\(window.subviews.count) "
-            + "front=\(window.subviews.last === view)")
+            + "hidden=\(view.isHidden) subviews=\(container.subviews.count) "
+            + "front=\(container.subviews.last === view)")
     }
 
     private func grow(from origin: CGRect?) {
@@ -946,14 +946,14 @@ enum SpringboardScreens {
             HuskLog.log("home", "no window to host \(surface.rawValue)")
             return
         }
-        let host = existing(in: window, root: root) ?? make(in: window, root: root)
+        let host = existing(root: root) ?? make(root: root)
         guard let host else { return }
         self.host = host
-        host.show(surface, origin: origin, in: window)
+        host.show(surface, origin: origin, in: root.view)
     }
 
     static func close() {
-        host?.hide(in: host?.view.window)
+        host?.hide(in: host?.view.superview)
         host = nil
     }
 
@@ -962,21 +962,24 @@ enum SpringboardScreens {
         return scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first
     }
 
-    private static func existing(in window: UIWindow, root: UIViewController) -> SpringboardRouteHost? {
-        if let host, host.parent === root, host.view.window === window { return host }
-        if let found = root.children.compactMap({ $0 as? SpringboardRouteHost }).first,
-           found.view.window === window { return found }
-        return nil
+    private static func existing(root: UIViewController) -> SpringboardRouteHost? {
+        if let host, host.parent === root { return host }
+        return root.children.compactMap { $0 as? SpringboardRouteHost }.first
     }
 
-    private static func make(in window: UIWindow, root: UIViewController) -> SpringboardRouteHost? {
+    /// A child's view belongs inside its parent's view. The host is a child of the
+    /// root controller because sheets need a real controller to present from, and
+    /// its view goes into the root's view — last, which is what puts the route
+    /// above the board the root view hosts.
+    private static func make(root: UIViewController) -> SpringboardRouteHost? {
         let host = SpringboardRouteHost()
         root.addChild(host)
-        host.view.frame = window.bounds
+        host.view.frame = root.view.bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        window.addSubview(host.view)
+        root.view.addSubview(host.view)
         host.didMove(toParent: root)
-        HuskLog.log("home", "route host added to window; subviews=\(window.subviews.count)")
+        HuskLog.log("home", "route host added to root view; subviews=\(root.view.subviews.count) "
+            + "front=\(root.view.subviews.last === host.view)")
         return host
     }
 }
