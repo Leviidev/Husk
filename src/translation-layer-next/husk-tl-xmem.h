@@ -57,6 +57,10 @@ void tl_xmem_flush(const void *rx, size_t bytes);
 
 size_t tl_xmem_used(void);
 size_t tl_xmem_size(void);
+/*
+ * Call as soon as the debugger's region exists: it keeps what is free after the region for the writable view (see husk-tl-xmem.c).
+ */
+void tl_xmem_reserve_view(void);
 
 /* Whether p is within dist bytes of the executable region (a JIT asking for code memory near its own code). */
 bool tl_xmem_near(const void *p, size_t dist);
