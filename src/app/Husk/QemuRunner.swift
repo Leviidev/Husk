@@ -219,7 +219,7 @@ final class QemuRunner: ObservableObject {
     /// being run on device: the kernel reaches userspace, virtio-gpu registers
     /// fb0, and the virtio tablet and keyboard both enumerate.
     private func phase0Arguments() -> [String] {
-        let bundle = Bundle.main.bundlePath
+        let bundle = Bundle.huskSubdirectory("vmlinuz-virt") != nil ? Bundle.husk.bundlePath : Bundle.main.bundlePath
 
         return [
             "qemu-system-aarch64",
@@ -1143,7 +1143,7 @@ final class QemuRunner: ObservableObject {
             "-device", "virtio-net-pci,netdev=net0",
             "-netdev", "user,id=net0,hostfwd=tcp:127.0.0.1:5555-:5555,"
                      + "hostfwd=tcp:127.0.0.1:5599-:5599",
-            "-L", "\(Bundle.main.bundlePath)/pc-bios",
+            "-L", Bundle.huskSubdirectory("pc-bios") ?? "\(Bundle.main.bundlePath)/pc-bios",
 
             // 360x640 rather than 1280x800: a quarter of the pixels.
             //
@@ -1376,8 +1376,8 @@ final class QemuRunner: ObservableObject {
         // Confirm the guest images are actually in the bundle before QEMU tries to
         // open them; "could not load kernel" is a far less obvious error message.
         let required: [String] = (profile == .phase0Alpine)
-            ? ["\(Bundle.main.bundlePath)/vmlinuz-virt",
-               "\(Bundle.main.bundlePath)/initramfs-virt"]
+            ? [Bundle.huskResourcePath("vmlinuz-virt") ?? "\(Bundle.main.bundlePath)/vmlinuz-virt",
+               Bundle.huskResourcePath("initramfs-virt") ?? "\(Bundle.main.bundlePath)/initramfs-virt"]
             : [GuestImage.shared.diskPath,
                GuestImage.shared.userdataPath,
                GuestImage.shared.firmwarePath,

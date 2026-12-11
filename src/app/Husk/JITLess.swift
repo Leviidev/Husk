@@ -53,7 +53,7 @@ enum JITLess {
     /// The Java runtime's own native libraries (libjavacore, libopenjdk, ICU, conscrypt...), which apps on Husk's Java runtime load
     /// from the app bundle: converted on the device like a game's, once.
     static var runtimeLibraries: [String] {
-        guard let root = Bundle.main.resourcePath.map({ $0 + "/java-runtime" }),
+        guard let root = Bundle.huskSubdirectory("java-runtime"),
               let e = FileManager.default.enumerator(atPath: root) else { return [] }
         return e.compactMap { $0 as? String }.filter { $0.hasSuffix(".so") }.map { root + "/" + $0 }
     }

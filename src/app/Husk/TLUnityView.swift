@@ -252,8 +252,8 @@ final class TLUnityUIView: UIView, UIKeyInput {
     private func launch(width: Int, height: Int) {
         launched = true
         launchedSize = bounds.size
-        let angle = (Bundle.main.privateFrameworksPath ?? "") + "/libANGLE-shared.dylib"
-        let ca = Bundle.main.path(forResource: "cacert", ofType: "pem") ?? ""
+        let angle = Bundle.huskPrivateFrameworkFile("libANGLE-shared.dylib")
+        let ca = Bundle.huskResourcePath("cacert", ofType: "pem") ?? ""
         try? FileManager.default.createDirectory(atPath: dataDir, withIntermediateDirectories: true)
         let layerPtr = Unmanaged.passUnretained(layer).toOpaque()
         let loaded = husk_native_loaded_apk().map { String(cString: $0) }
@@ -283,7 +283,7 @@ final class TLUnityUIView: UIView, UIKeyInput {
         // in Husk's "Shared Storage", which can be filled from Files or Finder.
         husk_native_set_shared_storage(TranslationLayer.sharedStorage.path)
         // The CA certificates and system fonts Android keeps under /system, as the app carries them.
-        if let sys = Bundle.main.resourcePath.map({ $0 + "/android-system" }), FileManager.default.fileExists(atPath: sys) {
+        if let sys = Bundle.huskSubdirectory("android-system") {
             husk_native_set_system_files(sys + "/cacerts", sys)
         }
         husk_native_set_extra_fonts(CJKFonts.directory.path)
@@ -296,14 +296,16 @@ final class TLUnityUIView: UIView, UIKeyInput {
                 husk_sdl_set_safe_insets(Int32(inset.left * k), Int32(inset.top * k), Int32(inset.right * k), Int32(inset.bottom * k))
             }
             // Vulkan for the SDL games that draw with it (directly, or through DXVK): MoltenVK, as for Unreal.
-            if let fw = Bundle.main.privateFrameworksPath { husk_ue4_set_vulkan(fw + "/MoltenVK.framework/MoltenVK") }
+            let mvk = Bundle.huskPrivateFrameworkFile("MoltenVK.framework/MoltenVK")
+            if FileManager.default.fileExists(atPath: mvk) { husk_ue4_set_vulkan(mvk) }
             started = husk_sdl_launch(apk, dataDir, layerPtr, Int32(width), Int32(height), angle, ca)
         case .gta: started = husk_gta_launch(apk, dataDir, layerPtr, Int32(width), Int32(height), angle, ca)
         case .godot: started = husk_godot_launch(apk, dataDir, layerPtr, Int32(width), Int32(height), angle, ca)
         case .nativeactivity: started = husk_ue4_launch(apk, dataDir, layerPtr, Int32(width), Int32(height), angle, ca)       // the NativeActivity driver; with no Unreal in the APK it runs the plain game
         case .ue4:
             // Unreal draws with Vulkan, which on this device is MoltenVK, a framework of the app's own.
-            if let fw = Bundle.main.privateFrameworksPath { husk_ue4_set_vulkan(fw + "/MoltenVK.framework/MoltenVK") }
+            let mvk = Bundle.huskPrivateFrameworkFile("MoltenVK.framework/MoltenVK")
+            if FileManager.default.fileExists(atPath: mvk) { husk_ue4_set_vulkan(mvk) }
             started = husk_ue4_launch(apk, dataDir, layerPtr, Int32(width), Int32(height), angle, ca)
         case .cocos:
             // Geode, when it is on for this game and downloaded: loaded into the game after its own libraries.
@@ -313,7 +315,8 @@ final class TLUnityUIView: UIView, UIKeyInput {
             started = husk_cocos_launch(apk, dataDir, layerPtr, Int32(width), Int32(height), angle, ca)
         case .java:
             // Husk's Dalvik runtime: libcore, ICU and Husk's Java framework, carried in the app.
-            husk_java_set_runtime((Bundle.main.resourcePath ?? "") + "/java-runtime", Float(contentScaleFactor))
+            let javaRuntime = Bundle.huskSubdirectory("java-runtime") ?? ((Bundle.main.resourcePath ?? "") + "/java-runtime")
+            husk_java_set_runtime(javaRuntime, Float(contentScaleFactor))
             husk_java_set_night_mode(traitCollection.userInterfaceStyle == .dark ? 1 : 0)
             // The notch and the home indicator, in surface pixels: the app's window keeps its content out of them.
             if let inset = windowed ? UIEdgeInsets.zero : window?.safeAreaInsets {
