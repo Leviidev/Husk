@@ -17,6 +17,8 @@
 
 @interface NSObject (HuskNativeHome)
 - (instancetype)initWithLeafIdentifier:(NSString *)identifier applicationBundleID:(NSString *)bundleID;
+- (instancetype)initWithStore:(id)store applicationDataSource:(nullable id)source;
+- (nullable id)applicationDataSource;
 - (void)setIconModel:(id)model;
 - (void)setContentVisibility:(NSUInteger)visibility;
 - (UIViewController *)rootViewController;
@@ -274,11 +276,17 @@ static void updateListViews(UIView *view) {
     });
     if (!available) return nil;
     @try {
+        Class modelClass = NSClassFromString(@"SBHIconModel");
+        Class storeClass = NSClassFromString(@"SBIconModelMemoryStore");
+        if (!storeClass || ![modelClass instancesRespondToSelector:@selector(initWithStore:applicationDataSource:)] ||
+            ![modelClass instancesRespondToSelector:@selector(applicationDataSource)]) return nil;
+        id model = [[modelClass alloc] initWithStore:[storeClass new] applicationDataSource:nil];
+        if (!model || [model applicationDataSource]) return nil;
         id manager = [managerClass new];
         if (![manager respondsToSelector:@selector(setIconModel:)] || ![manager respondsToSelector:@selector(rootViewController)] ||
             ![manager respondsToSelector:@selector(setContentVisibility:)] || ![manager respondsToSelector:@selector(rootFolder)] ||
             ![manager respondsToSelector:@selector(setEditing:animated:)] || ![manager respondsToSelector:@selector(isEditing)]) return nil;
-        [manager setIconModel:[NSClassFromString(@"SBHIconModel") new]];
+        [manager setIconModel:model];
         [manager setContentVisibility:1];
         UIViewController *folder = [manager rootViewController];
         if (![folder respondsToSelector:@selector(setCurrentPageIndexToListDirectlyContainingIcon:animated:)]) return nil;
