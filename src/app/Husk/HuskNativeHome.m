@@ -491,6 +491,23 @@ static UIImage *applicationIcon(NSString *bundleIdentifier, CGFloat scale) {
     [self.folder didMoveToParentViewController:self];
 }
 
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self logBoardPlacement:@"willAppear"];
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    [self logBoardPlacement:@"didAppear"];
+}
+
+- (void)logBoardPlacement:(NSString *)event {
+    UIView *board = self.folder.viewIfLoaded;
+    NSLog(@"Husk native home: board %@; superview=%@ frame=%@ window=%@ hidden=%d",
+          event, board.superview ? NSStringFromClass([board.superview class]) : @"nil",
+          NSStringFromCGRect(board.frame), board.window ? @"yes" : @"nil", board.hidden);
+}
+
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     [self scheduleUpdate];

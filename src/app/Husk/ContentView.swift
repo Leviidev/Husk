@@ -50,8 +50,7 @@ struct ContentView: View {
 
     var body: some View {
         HomeRenderer(entries: springboardEntries, topInset: ScreenInsets.current.top,
-                     nativeRequested: nativeHomeRequested, allowsSystemStatusBar: allowsSystemStatusBar,
-                     showsBoard: springboardUp) { home in
+                     nativeRequested: nativeHomeRequested, allowsSystemStatusBar: allowsSystemStatusBar) { home in
             root(home)
         }
     }
@@ -563,7 +562,6 @@ private struct HomeRenderer<Root: View>: View {
     let topInset: CGFloat
     let nativeRequested: Bool
     let allowsSystemStatusBar: Bool
-    let showsBoard: Bool
     let root: (HomeSurface) -> Root
 
     private enum Renderer {
@@ -582,7 +580,7 @@ private struct HomeRenderer<Root: View>: View {
 
     var body: some View {
         let controller: HuskNativeHomeController? = if case let .native(controller) = renderer { controller } else { nil }
-        root(HomeSurface(entries: entries, topInset: topInset, showsNative: showsNative, showsBoard: showsBoard,
+        root(HomeSurface(entries: entries, topInset: topInset, showsNative: showsNative,
                          controller: controller) { ready in
             if ready {
                 HuskLog.log("home", "Apple’s native home is ready")
@@ -617,8 +615,6 @@ private struct HomeSurface: View {
     let entries: [SpringboardEntry]
     let topInset: CGFloat
     let showsNative: Bool
-    /// False while a screen opened from an icon is on top of the board.
-    let showsBoard: Bool
     let controller: HuskNativeHomeController?
     let onReady: (Bool) -> Void
 
@@ -626,7 +622,7 @@ private struct HomeSurface: View {
         ZStack {
             if #available(iOS 16.0, *), showsNative {
                 SpringboardWallpaper()
-                if let controller, showsBoard {
+                if let controller {
                     NativeSpringboard(entries: entries, topInset: topInset, controller: controller, onReady: onReady)
                 }
             } else {
