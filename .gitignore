@@ -10,6 +10,9 @@ third_party/utm-qemu/
 
 # Guest images (large, redistributable only from upstream)
 guests/
+# The Kernarium runtime's frameworks: device-only, ~510 MB, fetched by
+# scripts/fetch_kernarium_frameworks.sh rather than vendored.
+src/app/Frameworks/Kernarium/
 
 # Xcode
 *.xcuserdatad

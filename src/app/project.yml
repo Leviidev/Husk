@@ -265,6 +265,30 @@ targets:
             codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --timestamp=none "$DST"
           fi
         basedOnDependencyAnalysis: false
+      - name: Copy Kernarium Runtime
+        # The other Android backend: its runtime is dlopen'ed from the bundle, never linked, so
+        # a build without the frameworks links and runs exactly as before. They are device-only
+        # and fetched with scripts/fetch_kernarium_frameworks.sh, so this step does nothing when
+        # they are absent and nothing at all for a Simulator build -- a device slice cannot be
+        # loaded there anyway.
+        script: |
+          set -e
+          [ "$PLATFORM_NAME" = "iphoneos" ] || exit 0
+          SRC="$SRCROOT/Frameworks/Kernarium"
+          frameworks=$(find "$SRC" -maxdepth 1 -name '*.framework' -type d 2>/dev/null || true)
+          [ -n "$frameworks" ] || exit 0
+          DST="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
+          mkdir -p "$DST"
+          for fw in $frameworks; do
+            NAME=$(basename "$fw")
+            rm -rf "$DST/$NAME"
+            ditto "$fw" "$DST/$NAME"
+            if [ -n "$EXPANDED_CODE_SIGN_IDENTITY" ] && [ "$CODE_SIGNING_ALLOWED" != "NO" ]; then
+              codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --timestamp=none "$DST/$NAME"
+            fi
+          done
+          echo "Copied the Kernarium runtime into $DST"
+        basedOnDependencyAnalysis: false
 
   # Built-in StikJIT's debugger (docs/06-built-in-jit.md). A process cannot
   # synchronously debug itself, so StikJIT runs here and attaches to the app.

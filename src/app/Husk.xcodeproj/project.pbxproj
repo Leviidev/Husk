@@ -144,6 +144,7 @@
 		8E10E866080B28D4D397970A /* HuskGLView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F337AAF2A6860FCB03810AA6 /* HuskGLView.swift */; };
 		945DD86A7A210B74B2C7FF17 /* TLScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66DDBC0AF7BE5742AA867515 /* TLScreenView.swift */; };
 		9883B80CE2F3C84E5D6E0A8F /* husk-tl-elf.c in Sources */ = {isa = PBXBuildFile; fileRef = D08FCD7F480D6E2F65F26636 /* husk-tl-elf.c */; };
+		9B4D12D4E1D2A3F7CCE80130 /* HuskKernarium.mm in Sources */ = {isa = PBXBuildFile; fileRef = 2475F3BA8B78BF0B5C3E2A6E /* HuskKernarium.mm */; };
 		9E3948EF967C2A0773C521DD /* husk-tl-jni-assetstream.c in Sources */ = {isa = PBXBuildFile; fileRef = FD6B5A72980D1EC374BFC326 /* husk-tl-jni-assetstream.c */; };
 		9E74CA82D210C2EE9E6CB09B /* DownloadsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3FEAD390092357A2CCDCB7E /* DownloadsTab.swift */; };
 		9F4983AE1B8B211FB3875518 /* husk-tl-python.c in Sources */ = {isa = PBXBuildFile; fileRef = 77487CDE2CFA1499255EB794 /* husk-tl-python.c */; };
@@ -197,6 +198,7 @@
 		E7095C2C706335203227319A /* JITPairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF6C1917FEC08090833D9CF0 /* JITPairing.swift */; };
 		E71E7F636CCD7BBC696B4619 /* GoogleSignInSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92BB8B6B5EA2FAE7198451C0 /* GoogleSignInSheet.swift */; };
 		E8497752FD99F81C20A94AF9 /* ImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B377713385E7AA354D112E6 /* ImportView.swift */; };
+		E87C096213D447E279DC6001 /* KernariumScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AC939FDCAB5FD5ED25C924F /* KernariumScreen.swift */; };
 		E89F2DBA752CE5EB77AF9B4A /* husk-tl-dvm-web.m in Sources */ = {isa = PBXBuildFile; fileRef = B08C946B21AA94C98AF6D394 /* husk-tl-dvm-web.m */; };
 		E8E067635E072083A772DADE /* HuskJITHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C1FC868194AB42F653D94F9 /* HuskJITHelper.swift */; };
 		E8F0828C2C030D26E891E528 /* HuskDownloadActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25DB1D606431C481B06C7337 /* HuskDownloadActivity.swift */; };
@@ -310,6 +312,7 @@
 		23EF05EC9B3D8A0E6E8FC720 /* husk-tl-va.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-va.c"; sourceTree = "<group>"; };
 		242DD6EEB7DA97455CD76826 /* husk-tl-json.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-json.c"; sourceTree = "<group>"; };
 		2470C9D4EBE84F890D35A354 /* MassTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MassTest.swift; sourceTree = "<group>"; };
+		2475F3BA8B78BF0B5C3E2A6E /* HuskKernarium.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = HuskKernarium.mm; sourceTree = "<group>"; };
 		24C5D68AB8EBD8B65BA22A9C /* husk-tl-dvm-gles30.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-dvm-gles30.c"; sourceTree = "<group>"; };
 		25DB1D606431C481B06C7337 /* HuskDownloadActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HuskDownloadActivity.swift; sourceTree = "<group>"; };
 		25E6473CC71D3627AB9709D1 /* husk-tl-jni.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "husk-tl-jni.h"; sourceTree = "<group>"; };
@@ -430,6 +433,7 @@
 		85D8F83C8952092997CE071C /* husk-tl-jni-security.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-jni-security.c"; sourceTree = "<group>"; };
 		86A6E743652A606829BC044B /* husk-tl-prefs.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-prefs.c"; sourceTree = "<group>"; };
 		893986FED6A489EB5F1CB56A /* husk-tl-sound.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "husk-tl-sound.h"; sourceTree = "<group>"; };
+		8AC939FDCAB5FD5ED25C924F /* KernariumScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernariumScreen.swift; sourceTree = "<group>"; };
 		8BE75C276770496B7712F36A /* husk-tl-dvm-jvm.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-dvm-jvm.c"; sourceTree = "<group>"; };
 		8CB6A26EF28408473A506DD9 /* InfoPlist.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = InfoPlist.strings; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		900EFFFFB083CADE3666D0A4 /* husk-tl-dvm-gles11ext.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-dvm-gles11ext.c"; sourceTree = "<group>"; };
@@ -470,6 +474,7 @@
 		B1791A63C016A301CFCCFB41 /* JITLess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JITLess.swift; sourceTree = "<group>"; };
 		B318C3E235A47EA295C46433 /* husk-tl-nativeactivity.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "husk-tl-nativeactivity.h"; sourceTree = "<group>"; };
 		B74F9AA42414905593B347BA /* husk-jit.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "husk-jit.js"; sourceTree = "<group>"; };
+		B76AB475232330F7E61DCF95 /* HuskKernarium.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HuskKernarium.h; sourceTree = "<group>"; };
 		B76CE6F39722749AA0027959 /* husk-tl-jni-cocos.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-jni-cocos.c"; sourceTree = "<group>"; };
 		B9BADA89A8FEF9F2D794BFCF /* husk-tl-dvm-gl.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "husk-tl-dvm-gl.h"; sourceTree = "<group>"; };
 		BBCF8D04E0CEDAB3542C5271 /* StikJIT.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = StikJIT.xcframework; path = Frameworks/StikJIT.xcframework; sourceTree = "<group>"; };
@@ -542,6 +547,7 @@
 		FCBE4C5BD3BC5033100C968E /* husk-tl-gtasa.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-gtasa.c"; sourceTree = "<group>"; };
 		FD559A37CF59C3290F29FA43 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		FD6B5A72980D1EC374BFC326 /* husk-tl-jni-assetstream.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-jni-assetstream.c"; sourceTree = "<group>"; };
+		FDA398A505A84A8EF74B5884 /* KernariumRuntime.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = KernariumRuntime.h; sourceTree = "<group>"; };
 		FDF944ADD896E0A8B1E40965 /* husk-tl-gamemaker.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "husk-tl-gamemaker.h"; sourceTree = "<group>"; };
 		FE13DC571D193621CD6149EA /* HuskGamepad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HuskGamepad.swift; sourceTree = "<group>"; };
 		FE1883A8008B6E8BF4D83155 /* InfoPlist.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = InfoPlist.strings; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -633,6 +639,7 @@
 				EF6C1917FEC08090833D9CF0 /* JITPairing.swift */,
 				83275C7FEF2DEB950028D914 /* JITSetup.swift */,
 				5894E74BA308222C01AEE311 /* JITSetupView.swift */,
+				8AC939FDCAB5FD5ED25C924F /* KernariumScreen.swift */,
 				6829A7DBA27EDCC20D8C17AD /* Launcher.swift */,
 				71CC0BAF2D79C1922A12E02A /* Localizable.strings */,
 				440BB557B22280DE423BAC86 /* Localizable.strings */,
@@ -661,10 +668,21 @@
 				4BD91E5537023860BD27A855 /* WebApp.swift */,
 				146A928FB0D632B3FC9E4328 /* WebAppViews.swift */,
 				FAB8BAA1A1D0AB19EBD6F784 /* WhatsNew.swift */,
+				19B616CB82C8D97F2739E006 /* Kernarium */,
 				C4F386333533DE96E20410F7 /* Play */,
 				FA84FD81F71FF2ACDEB879A5 /* Resources */,
 			);
 			path = Husk;
+			sourceTree = "<group>";
+		};
+		19B616CB82C8D97F2739E006 /* Kernarium */ = {
+			isa = PBXGroup;
+			children = (
+				B76AB475232330F7E61DCF95 /* HuskKernarium.h */,
+				2475F3BA8B78BF0B5C3E2A6E /* HuskKernarium.mm */,
+				FDA398A505A84A8EF74B5884 /* KernariumRuntime.h */,
+			);
+			path = Kernarium;
 			sourceTree = "<group>";
 		};
 		1E59FB82FCE9A2CABD19395C = {
@@ -997,6 +1015,7 @@
 				669F9F78828E3A31EB56311E /* Embed Foundation Extensions */,
 				519A6523ED45941660EDDD39 /* Embed Frameworks */,
 				5C79258825AC47DF0D7016EC /* Embed StikJIT */,
+				7022D45AEFD0117CD7436AB3 /* Copy Kernarium Runtime */,
 			);
 			buildRules = (
 			);
@@ -1145,6 +1164,25 @@
 			shellPath = /bin/sh;
 			shellScript = "set -e\nSRC=\"$SRCROOT/Frameworks/StikJIT.xcframework/ios-arm64/StikJIT.framework\"\nDST=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/StikJIT.framework\"\nrm -rf \"$DST\"\nmkdir -p \"$(dirname \"$DST\")\"\nditto \"$SRC\" \"$DST\"\nrm -rf \"$DST/Headers\" \"$DST/Modules\"\nPLIST=\"$DST/Info.plist\"\nif [ ! -f \"$PLIST\" ]; then\n  plutil -create xml1 \"$PLIST\"\n  plutil -insert CFBundleIdentifier -string \"$PRODUCT_BUNDLE_IDENTIFIER.StikJIT\" \"$PLIST\"\n  plutil -insert CFBundleExecutable -string StikJIT \"$PLIST\"\n  plutil -insert CFBundleName -string StikJIT \"$PLIST\"\n  plutil -insert CFBundlePackageType -string FMWK \"$PLIST\"\n  plutil -insert CFBundleInfoDictionaryVersion -string 6.0 \"$PLIST\"\n  plutil -insert CFBundleShortVersionString -string 1.9.0 \"$PLIST\"\n  plutil -insert CFBundleVersion -string 1.9.0 \"$PLIST\"\n  plutil -insert MinimumOSVersion -string 17.4 \"$PLIST\"\n  plutil -insert CFBundleSupportedPlatforms -array \"$PLIST\"\n  plutil -insert CFBundleSupportedPlatforms.0 -string iPhoneOS \"$PLIST\"\nfi\nif [ -n \"$EXPANDED_CODE_SIGN_IDENTITY\" ] && [ \"$CODE_SIGNING_ALLOWED\" != \"NO\" ]; then\n  codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --timestamp=none \"$DST\"\nfi\n";
 		};
+		7022D45AEFD0117CD7436AB3 /* Copy Kernarium Runtime */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy Kernarium Runtime";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\n[ \"$PLATFORM_NAME\" = \"iphoneos\" ] || exit 0\nSRC=\"$SRCROOT/Frameworks/Kernarium\"\nframeworks=$(find \"$SRC\" -maxdepth 1 -name '*.framework' -type d 2>/dev/null || true)\n[ -n \"$frameworks\" ] || exit 0\nDST=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH\"\nmkdir -p \"$DST\"\nfor fw in $frameworks; do\n  NAME=$(basename \"$fw\")\n  rm -rf \"$DST/$NAME\"\n  ditto \"$fw\" \"$DST/$NAME\"\n  if [ -n \"$EXPANDED_CODE_SIGN_IDENTITY\" ] && [ \"$CODE_SIGNING_ALLOWED\" != \"NO\" ]; then\n    codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --timestamp=none \"$DST/$NAME\"\n  fi\ndone\necho \"Copied the Kernarium runtime into $DST\"\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -1207,6 +1245,7 @@
 				8E10E866080B28D4D397970A /* HuskGLView.swift in Sources */,
 				FC2A6DCF8BB4C5E874D4F4D3 /* HuskGamepad.swift in Sources */,
 				8B5DED1C7C866D7140418522 /* HuskJITMessages.swift in Sources */,
+				9B4D12D4E1D2A3F7CCE80130 /* HuskKernarium.mm in Sources */,
 				81557CC939994CE6350E1C81 /* HuskKeyboard.swift in Sources */,
 				090A2A3F43CE69EA3C079EB0 /* HuskLog.swift in Sources */,
 				59514CBA483F71A738A3B444 /* HuskMetalPresenter.swift in Sources */,
@@ -1222,6 +1261,7 @@
 				E7095C2C706335203227319A /* JITPairing.swift in Sources */,
 				70AF7E999105691EB51B54FD /* JITSetup.swift in Sources */,
 				D61EF536158A8495F2B0CE79 /* JITSetupView.swift in Sources */,
+				E87C096213D447E279DC6001 /* KernariumScreen.swift in Sources */,
 				538ED3B97F9BC9511F1386E7 /* Launcher.swift in Sources */,
 				2BB97B7AE3D1994ABB4A67A0 /* MassTest.swift in Sources */,
 				5AF480E7BA17370669510AC7 /* NativeSpringboard.swift in Sources */,
