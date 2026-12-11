@@ -106,6 +106,12 @@ int HuskKernariumRun(MTKView *view, HuskKernariumRequest request) {
     return huskApi->run(view, &boot);
 }
 
+int HuskKernariumMirrorFrames(HuskKernariumFrameCallback callback, void *context,
+                              uint32_t maximumWidth, uint32_t framesPerSecond) {
+    if (!huskApi || !huskApi->set_frame_sink) return -1;
+    return huskApi->set_frame_sink(callback, context, maximumWidth, framesPerSecond);
+}
+
 void HuskKernariumRequestStop(void) {
     if (huskApi && huskApi->request_stop) huskApi->request_stop();
 }

@@ -4,6 +4,12 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+// The app reaches these from Swift through the bridging header and the probe from Objective-C;
+// the implementation is Objective-C++ and C++ would mangle every name without this.
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /// One boot request: the release directory to boot and the writable disk to boot it with.
 ///
 /// This is the subset of `kernarium_runtime_boot` a first boot needs. The rest (adb key,
@@ -44,10 +50,26 @@ uint32_t HuskKernariumGuestMemoryMiB(uint32_t wanted, uint32_t processors);
 /// values; `HuskKernariumDescribe` says what a value means.
 int HuskKernariumRun(MTKView *view, HuskKernariumRequest request);
 
+/// Receives one copy of the guest's display as a `CVPixelBufferRef`: an IOSurface-backed 32BGRA
+/// buffer, borrowed for the call, turned the way the guest's display is, no wider than the width
+/// asked for. It runs on a runtime thread and must return promptly.
+typedef void (*HuskKernariumFrameCallback)(void *context, void *pixelBuffer);
+
+/// Mirrors the guest's display to `callback` at up to `framesPerSecond` frames a second, for a
+/// second view of it or a capture; `maximumWidth` is zero for whatever width the display has.
+/// Nothing is mirrored while no callback is set, and a static display arrives again about once a
+/// second. Returns 0, or a negative value for a width or rate of zero.
+int HuskKernariumMirrorFrames(HuskKernariumFrameCallback callback, void *context,
+                              uint32_t maximumWidth, uint32_t framesPerSecond);
+
 /// Asks the running guest to stop. The `HuskKernariumRun` call returns shortly after.
 void HuskKernariumRequestStop(void);
 
 /// A sentence for a `HuskKernariumRun` result, for a log or a screen.
 NSString *HuskKernariumDescribe(int result);
+
+#ifdef __cplusplus
+}
+#endif
 
 NS_ASSUME_NONNULL_END
