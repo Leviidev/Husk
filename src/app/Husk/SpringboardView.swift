@@ -357,6 +357,8 @@ struct SpringboardIconButton: View {
     let entry: SpringboardEntry
     var size: CGFloat = Springboard.Metrics.icon
     var showsLabel = true
+    @Environment(\.displayScale) private var scale
+    @State private var systemArtwork: UIImage?
 
     /// Where the icon is on the screen, so its launch can grow out of it.
     @State private var frame: CGRect = .zero
@@ -364,9 +366,18 @@ struct SpringboardIconButton: View {
     var body: some View {
         Button { entry.open(from: frame) } label: {
             VStack(spacing: Springboard.Metrics.labelGap) {
-                SpringboardIconArt(entry: entry, size: size)
-                    .background(iconFrame)
-                    .shadow(color: .black.opacity(0.32), radius: 7, x: 0, y: 4)
+                Group {
+                    if let systemArtwork {
+                        Image(uiImage: systemArtwork)
+                            .resizable()
+                            .frame(width: size, height: size)
+                            .clipShape(RoundedRectangle(cornerRadius: size * Springboard.Metrics.cornerRatio, style: .continuous))
+                    } else {
+                        SpringboardIconArt(entry: entry, size: size)
+                    }
+                }
+                .background(iconFrame)
+                .shadow(color: .black.opacity(0.32), radius: 7, x: 0, y: 4)
                 if showsLabel {
                     Text(entry.title)
                         .font(.system(size: Springboard.Metrics.label, weight: .medium))
@@ -381,6 +392,11 @@ struct SpringboardIconButton: View {
         .buttonStyle(SpringboardPressStyle())
         .springboardMenu(entry)
         .accessibilityLabel(entry.title)
+        .task(id: entry.id) {
+            systemArtwork = entry.app?.artworkBundleID.flatMap {
+                HuskNativeHomeController.systemArtwork(bundleIdentifier: $0, pointSize: size, scale: scale)
+            }
+        }
     }
 
     private var iconFrame: some View {
@@ -487,9 +503,6 @@ struct SpringboardAppIcon: View {
         case .play:
             return AnyShapeStyle(LinearGradient(colors: [.white, Color(red: 0.91, green: 0.91, blue: 0.98)],
                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-        case .install:
-            return AnyShapeStyle(LinearGradient(colors: [.white, Color(red: 0.84, green: 0.92, blue: 1)],
-                                                startPoint: .top, endPoint: .bottom))
         case .files, .downloads:
             return AnyShapeStyle(Color.white)
         case .profile:
@@ -508,12 +521,6 @@ struct SpringboardAppIcon: View {
                 .foregroundStyle(LinearGradient(colors: [Color(white: 0.38), Color(white: 0.19)],
                                                 startPoint: .top, endPoint: .bottom))
                 .shadow(color: .white.opacity(0.55), radius: 0.6, y: 1)
-        case .install:
-            Image(systemName: "tray.and.arrow.down.fill")
-                .font(.system(size: size * 0.53, weight: .semibold))
-                .foregroundStyle(LinearGradient(colors: [Color(red: 0.16, green: 0.55, blue: 0.98),
-                                                         Color(red: 0.11, green: 0.33, blue: 0.82)],
-                                                startPoint: .top, endPoint: .bottom))
         case .files:
             Image(systemName: "folder.fill")
                 .font(.system(size: size * 0.52))

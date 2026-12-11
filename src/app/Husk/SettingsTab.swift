@@ -29,6 +29,10 @@ struct SettingsTab: View {
                 }
 
                 Section("General") {
+                    Button { Router.shared.showImport = true } label: {
+                        rowLabel("tray.and.arrow.down.fill", .blue, "Install an app", "Import an APK from Files")
+                    }
+                    .foregroundStyle(.primary)
                     row(DiscoverView(), "sparkle.magnifyingglass", .mint, "Discover", "Find apps in F-Droid and other repositories")
                     row(LibrarySettings(), "square.grid.2x2.fill", .blue, "Library", "Your apps and their icons")
                     row(PerformanceSettings(), "speedometer", .orange, "Performance", "Renderer, sound")
@@ -133,22 +137,24 @@ struct SettingsTab: View {
 
     private func row<D: View>(_ destination: D, _ icon: String, _ tint: Color,
                               _ title: String, _ subtitle: String) -> some View {
-        NavigationLink { destination } label: {
-            Label {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-            } icon: {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(tint.huskGradient)
-                    .frame(width: 30, height: 30)
-                    .overlay {
-                        Image(systemName: icon)
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(.white)
-                    }
+        NavigationLink { destination } label: { rowLabel(icon, tint, title, subtitle) }
+    }
+
+    private func rowLabel(_ icon: String, _ tint: Color, _ title: String, _ subtitle: String) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
+        } icon: {
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(tint.huskGradient)
+                .frame(width: 30, height: 30)
+                .overlay {
+                    Image(systemName: icon)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.white)
+                }
         }
     }
 }

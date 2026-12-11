@@ -80,14 +80,13 @@ enum Springboard {
 /// screen. The Play client, Settings and the tab UI are these; so are the sheets
 /// Husk already shows for files, downloads and the account.
 enum SpringboardApp: String, CaseIterable, Identifiable {
-    case install, play, android, husk, settings, files, downloads, profile
+    case play, android, husk, settings, files, downloads, profile
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .install: return "Install"
-        case .play: return "Play Store"
+        case .play: return "App Store"
         case .android: return "Android"
         case .husk: return "Husk"
         case .settings: return "Settings"
@@ -97,7 +96,15 @@ enum SpringboardApp: String, CaseIterable, Identifiable {
         }
     }
 
-    static let grid: [SpringboardApp] = [.install, .play, .settings]
+    var artworkBundleID: String? {
+        switch self {
+        case .settings: return "com.apple.Preferences"
+        case .play: return "com.apple.AppStore"
+        default: return nil
+        }
+    }
+
+    static let grid: [SpringboardApp] = [.settings, .play]
     static let dock: [SpringboardApp] = []
 }
 
@@ -215,8 +222,6 @@ extension SpringboardState {
     static func open(_ app: SpringboardApp) {
         let router = Router.shared
         switch app {
-        case .install:
-            router.showImport = true
         case .play:
             shared.surface = .play
         case .settings:

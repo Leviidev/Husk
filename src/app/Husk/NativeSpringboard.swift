@@ -16,7 +16,10 @@ struct NativeSpringboard: View {
     @Environment(\.displayScale) private var scale
     @State private var native: NativeBoard?
     @State private var removal: LibraryItem?
-    @State private var launchUnavailable: SystemHomeApp?
+    @State private var showsCarPlayUnavailable = false
+
+    private static let carPlayBundleID = "com.apple.CarPlayApp"
+    private static let carPlayTileID = "system:" + carPlayBundleID
 
     var body: some View {
         GeometryReader { geometry in
@@ -31,12 +34,12 @@ struct NativeSpringboard: View {
             let capacity = rows * Springboard.Metrics.columns
 
             if let native, native.revision == key {
-                let systemPages = native.systemTiles.isEmpty ? [] : [native.systemTiles]
-                let pages = systemPages + SpringboardPager.chunks(native.tiles, size: capacity)
+                let libraryPages = native.libraryTiles.isEmpty ? [] : SpringboardPager.chunks(native.libraryTiles, size: capacity)
+                let pages = [native.firstPage] + libraryPages
                 NativeFolder(controller: controller, board: native, capacity: capacity, pages: pages, onReady: onReady,
                              open: { id, frame in
-                                 if let app = SystemHomeApp.allCases.first(where: { $0.id == id }) {
-                                     openSystemApp(app)
+                                 if id == Self.carPlayTileID {
+                                     showsCarPlayUnavailable = true
                                  } else {
                                      entries.first(where: { $0.id == id })?.open(from: frame)
                                  }
@@ -51,18 +54,17 @@ struct NativeSpringboard: View {
                 .accessibilityHidden(true)
                 .task(id: key) {
                     guard native?.revision != key else { return }
-                    let systemTiles = systemTiles()
-                    let tiles = await render(entries)
+                    let builtIns = entries.filter { $0.app != nil }
+                    var firstPage = await render(builtIns)
+                    let libraryTiles = await render(entries.filter { $0.item != nil })
                     guard !Task.isCancelled else { return }
-                    // A tile that cannot be rasterised is left off, the same as a
-                    // missing Apple icon: the board mounts with what it has rather
-                    // than falling back to a home screen with nothing on it.
-                    guard !tiles.isEmpty else {
-                        HuskLog.log("home", "no Husk tile artwork rendered")
+                    guard !firstPage.isEmpty, firstPage.count == builtIns.count else {
+                        HuskLog.log("home", "Husk built-in tile artwork incomplete")
                         onReady(false)
                         return
                     }
-                    native = NativeBoard(revision: key, systemTiles: systemTiles, tiles: tiles)
+                    if let carPlay = carPlayTile() { firstPage.append(carPlay) }
+                    native = NativeBoard(revision: key, firstPage: firstPage, libraryTiles: libraryTiles)
                 }
         }
         .background {
@@ -75,42 +77,28 @@ struct NativeSpringboard: View {
                     .allowsHitTesting(false)
             }
         }
-        .alert(item: $launchUnavailable) { app in
-            Alert(title: Text("Can’t open \(app.title)"),
-                  message: Text("Open this app from the iOS Home Screen instead."),
-                  dismissButton: .default(Text("OK")))
+        .alert("Can’t open CarPlay", isPresented: $showsCarPlayUnavailable) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Open CarPlay from the iOS Home Screen instead.")
         }
     }
 
-    private func systemTiles() -> [HuskNativeHomeTile] {
-        var tiles: [HuskNativeHomeTile] = []
-        for app in SystemHomeApp.allCases {
-            // An Apple app this device does not have is left off the first page,
-            // not treated as a failure. CarPlay is the case that matters: it is
-            // not an iPadOS app, so IconServices has no artwork for it on an
-            // iPad, and one missing icon used to discard the whole native board
-            // and leave the replica behind it.
-            guard let art = HuskNativeHomeController.systemArtwork(bundleIdentifier: app.rawValue,
-                                                                  pointSize: Springboard.Metrics.icon,
-                                                                  scale: scale),
-                  let pixels = art.cgImage else {
-                HuskLog.log("home", "IconServices artwork unavailable: \(app.rawValue); leaving it off the first page")
-                continue
-            }
-            HuskLog.log("home", "IconServices artwork: \(app.rawValue) at \(pixels.width)×\(pixels.height)")
-            tiles.append(HuskNativeHomeTile(identifier: app.id, title: app.title, artwork: art))
+    private func carPlayTile() -> HuskNativeHomeTile? {
+        guard let image = systemArtwork(Self.carPlayBundleID, size: Springboard.Metrics.icon) else {
+            HuskLog.log("home", "IconServices artwork unavailable: \(Self.carPlayBundleID); leaving it off the first page")
+            return nil
         }
-        return tiles
+        return HuskNativeHomeTile(identifier: Self.carPlayTileID, title: "CarPlay", artwork: image)
     }
 
-    private func openSystemApp(_ app: SystemHomeApp) {
-        guard app == .settings, let url = URL(string: UIApplication.openSettingsURLString) else {
-            launchUnavailable = app
-            return
+    private func systemArtwork(_ bundleID: String, size: CGFloat) -> UIImage? {
+        guard let image = HuskNativeHomeController.systemArtwork(bundleIdentifier: bundleID, pointSize: size, scale: scale),
+              let pixels = image.cgImage else {
+            return nil
         }
-        UIApplication.shared.open(url) { opened in
-            if !opened { launchUnavailable = app }
-        }
+        HuskLog.log("home", "IconServices artwork: \(bundleID) at \(pixels.width)×\(pixels.height)")
+        return image
     }
 
     private func render(_ entries: [SpringboardEntry]) async -> [HuskNativeHomeTile] {
@@ -120,7 +108,14 @@ struct NativeSpringboard: View {
         for entry in entries {
             if Task.isCancelled { return [] }
             let image: UIImage?
-            if let path = entry.item?.iconPath, let loaded = await IconCache.shared.load(path, pixels: pixels) {
+            if let bundleID = entry.app?.artworkBundleID {
+                if let artwork = systemArtwork(bundleID, size: size) {
+                    image = artwork
+                } else {
+                    HuskLog.log("home", "IconServices artwork unavailable: \(bundleID); using Husk’s drawn artwork")
+                    image = rasterize(SpringboardIconArt(entry: entry, size: size))
+                }
+            } else if let path = entry.item?.iconPath, let loaded = await IconCache.shared.load(path, pixels: pixels) {
                 image = rasterize(
                     Image(uiImage: loaded)
                         .resizable()
@@ -207,31 +202,16 @@ private struct NativeFolder: UIViewControllerRepresentable {
         guard context.coordinator.revision != board.revision || context.coordinator.capacity != capacity else { return }
         context.coordinator.revision = board.revision
         context.coordinator.capacity = capacity
-        HuskLog.log("home", "Submitting \(pages.count) native pages, \(pages.first?.count ?? 0) icons on the first page, empty dock")
+        let firstPage = pages.first?.map(\.title).joined(separator: ", ") ?? ""
+        HuskLog.log("home", "Submitting \(pages.count) native pages; first page: \(firstPage); empty dock")
         controller.replacePages(pages, dock: [])
-    }
-}
-
-private enum SystemHomeApp: String, CaseIterable, Identifiable {
-    case settings = "com.apple.Preferences"
-    case safari = "com.apple.mobilesafari"
-    case carPlay = "com.apple.CarPlayApp"
-
-    var id: String { "system:" + rawValue }
-
-    var title: String {
-        switch self {
-        case .settings: return "Settings"
-        case .safari: return "Safari"
-        case .carPlay: return "CarPlay"
-        }
     }
 }
 
 private struct NativeBoard {
     let revision: BoardRevision
-    let systemTiles: [HuskNativeHomeTile]
-    let tiles: [HuskNativeHomeTile]
+    let firstPage: [HuskNativeHomeTile]
+    let libraryTiles: [HuskNativeHomeTile]
 }
 
 private struct TileRevision: Equatable {
