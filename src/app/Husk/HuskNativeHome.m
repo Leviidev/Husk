@@ -51,6 +51,7 @@ typedef struct {
     CGFloat cornerRadius;
 } HuskIconImageInfo;
 
+static BOOL managerIsEditing(id manager);
 static Class tileClass;
 static Class managerClass;
 static Class listClass;
@@ -100,14 +101,14 @@ static BOOL isFolderView(id view) {
 - (BOOL)openIconView:(UIView *)view {
     HuskNativeHomeTile *tile = tileForView(view);
     if (!tile) return NO;
-    if (![self.home.manager isEditing] && self.home.onOpen) {
+    if (!managerIsEditing(self.home.manager) && self.home.onOpen) {
         self.home.onOpen(tile.identifier, [self imageFrame:view]);
     }
     return YES;
 }
 
 - (BOOL)iconViewShouldBeginContextMenuPresentation:(UIView *)view {
-    return self.home != nil && ![self.home.manager isEditing];
+    return self.home != nil && !managerIsEditing(self.home.manager);
 }
 
 - (UIContextMenuConfiguration *)contextMenuConfigurationForIconView:(UIView *)view atLocation:(CGPoint)location {
@@ -207,8 +208,41 @@ static void setEditing(id manager, SEL selector, BOOL editing, BOOL animated) {
 static BOOL addOverride(Class child, Class base, NSString *name, const char *encoding, IMP imp) {
     SEL selector = NSSelectorFromString(name);
     Method method = class_getInstanceMethod(base, selector);
-    return method && strcmp(method_getTypeEncoding(method), encoding) == 0 &&
-        class_addMethod(child, selector, imp, encoding);
+    if (!method) {
+        NSLog(@"Husk native home: %@ is no longer on %@", name, NSStringFromClass(base));
+        return NO;
+    }
+    // The declared encoding says how the IMP is called; the class's own says how
+    // the class calling it will pass the arguments. UIKit revises struct layouts
+    // behind these selectors between releases, which changes the string without
+    // changing the call, so a mismatch is reported and the class's encoding used.
+    // Requiring an exact match is what took the whole home screen down on iPadOS 27.
+    const char *actual = method_getTypeEncoding(method);
+    if (strcmp(actual, encoding) != 0) {
+        NSLog(@"Husk native home: %@ is %s, not the declared %s; overriding with the class's own",
+              name, actual, encoding);
+    }
+    if (!class_addMethod(child, selector, imp, actual)) {
+        NSLog(@"Husk native home: %@ could not be overridden", name);
+        return NO;
+    }
+    return YES;
+}
+
+/// An override that is skipped when the class no longer implements the selector.
+/// Edit mode is all this one drives, and losing it is worth losing on its own --
+/// far better than losing the whole home screen because iPadOS 27 dropped
+/// setEditing:animated: from SBHIconManager.
+static BOOL addOptionalOverride(Class child, Class base, NSString *name, const char *encoding, IMP imp) {
+    if (!class_getInstanceMethod(base, NSSelectorFromString(name))) {
+        NSLog(@"Husk native home: %@ is gone from %@; edit mode is off", name, NSStringFromClass(base));
+        return YES;
+    }
+    return addOverride(child, base, name, encoding, imp);
+}
+
+static BOOL managerIsEditing(id manager) {
+    return [manager respondsToSelector:@selector(isEditing)] && [manager isEditing];
 }
 
 static CGFloat embeddedDockHeight(UIView *view, SEL selector) {
@@ -280,17 +314,28 @@ static BOOL fitEmbeddedDock(UIView *root, CGFloat height) {
     return YES;
 }
 
+static void huskNil(NSString *why) {
+    NSLog(@"Husk native home unavailable: %@", why);
+}
+
 static BOOL loadNativeHome(void) {
     NSOperatingSystemVersion os = NSProcessInfo.processInfo.operatingSystemVersion;
-    if (os.majorVersion < 24) return NO;
-    if (!dlopen("/System/Library/PrivateFrameworks/SpringBoardHome.framework/SpringBoardHome", RTLD_NOW | RTLD_LOCAL)) return NO;
+    if (os.majorVersion < 24) { huskNil(@"iOS before 27"); return NO; }
+    if (!dlopen("/System/Library/PrivateFrameworks/SpringBoardHome.framework/SpringBoardHome", RTLD_NOW | RTLD_LOCAL)) {
+        huskNil(@"SpringBoardHome.framework did not load");
+        return NO;
+    }
     Class baseTile = NSClassFromString(@"SBHApplicationIcon");
     Class baseManager = NSClassFromString(@"SBHIconManager");
     listClass = NSClassFromString(@"SBIconListView");
     if (!baseTile || !baseManager || !listClass || !NSClassFromString(@"SBHIconModel") ||
         ![baseTile instancesRespondToSelector:@selector(initWithLeafIdentifier:applicationBundleID:)] ||
         ![listClass instancesRespondToSelector:@selector(layoutIconsIfNeededUsingAnimator:options:)] ||
-        ![listClass instancesRespondToSelector:@selector(setContentVisibility:)]) return NO;
+        ![listClass instancesRespondToSelector:@selector(setContentVisibility:)]) {
+        huskNil([NSString stringWithFormat:@"SpringBoardHome classes or selectors missing (SBHApplicationIcon=%@ SBHIconManager=%@ SBIconListView=%@ SBHIconModel=%@)",
+                 baseTile, baseManager, listClass, NSClassFromString(@"SBHIconModel")]);
+        return NO;
+    }
 
     Class tile = objc_allocateClassPair(baseTile, "HuskHomeLibraryIcon", 0);
     Class manager = objc_allocateClassPair(baseManager, "HuskHomeIconManager", 0);
@@ -306,9 +351,10 @@ static BOOL loadNativeHome(void) {
         !addOverride(manager, baseManager, @"iconTapped:modifierFlags:", "v32@0:8@16q24", (IMP)openTileWithModifiers) ||
         !addOverride(manager, baseManager, @"contextMenuDelegateForIconView:", "@24@0:8@16", (IMP)menuForTile) ||
         !addOverride(manager, baseManager, @"iconShouldAllowCloseBoxTap:", "B24@0:8@16", (IMP)showCloseBox) ||
-        !addOverride(manager, baseManager, @"setEditing:animated:", "v24@0:8B16B20", (IMP)setEditing)) {
+        !addOptionalOverride(manager, baseManager, @"setEditing:animated:", "v24@0:8B16B20", (IMP)setEditing)) {
         if (tile) objc_disposeClassPair(tile);
         if (manager) objc_disposeClassPair(manager);
+        huskNil(@"a SpringBoardHome method could not be overridden");
         return NO;
     }
     objc_registerClassPair(tile);
@@ -393,22 +439,29 @@ static UIImage *applicationIcon(NSString *bundleIdentifier, CGFloat scale) {
             available = NO;
         }
     });
-    if (!available) return nil;
+    if (!available) { huskNil(@"SpringBoardHome unusable"); return nil; }
     @try {
         Class modelClass = NSClassFromString(@"SBHIconModel");
         Class storeClass = NSClassFromString(@"SBIconModelMemoryStore");
         if (!storeClass || ![modelClass instancesRespondToSelector:@selector(initWithStore:applicationDataSource:)] ||
-            ![modelClass instancesRespondToSelector:@selector(applicationDataSource)]) return nil;
+            ![modelClass instancesRespondToSelector:@selector(applicationDataSource)]) {
+            huskNil([NSString stringWithFormat:@"SBHIconModel/SBIconModelMemoryStore mismatch (store=%@ model=%@)", storeClass, modelClass]);
+            return nil;
+        }
         id model = [[modelClass alloc] initWithStore:[storeClass new] applicationDataSource:nil];
-        if (!model || [model applicationDataSource]) return nil;
+        if (!model || [model applicationDataSource]) { huskNil(@"SBHIconModel could not be made without an application data source"); return nil; }
         id manager = [managerClass new];
         if (![manager respondsToSelector:@selector(setIconModel:)] || ![manager respondsToSelector:@selector(rootViewController)] ||
-            ![manager respondsToSelector:@selector(setContentVisibility:)] || ![manager respondsToSelector:@selector(rootFolder)] ||
-            ![manager respondsToSelector:@selector(setEditing:animated:)] || ![manager respondsToSelector:@selector(isEditing)]) return nil;
+            ![manager respondsToSelector:@selector(setContentVisibility:)] || ![manager respondsToSelector:@selector(rootFolder)]) {
+            huskNil([NSString stringWithFormat:@"SBHIconManager is missing an expected method (iconModel=%d rootViewController=%d contentVisibility=%d rootFolder=%d)",
+                     [manager respondsToSelector:@selector(setIconModel:)], [manager respondsToSelector:@selector(rootViewController)],
+                     [manager respondsToSelector:@selector(setContentVisibility:)], [manager respondsToSelector:@selector(rootFolder)]]);
+            return nil;
+        }
         [manager setIconModel:model];
         [manager setContentVisibility:1];
         UIViewController *folder = [manager rootViewController];
-        if (![folder respondsToSelector:@selector(setCurrentPageIndexToListDirectlyContainingIcon:animated:)]) return nil;
+        if (![folder respondsToSelector:@selector(setCurrentPageIndexToListDirectlyContainingIcon:animated:)]) { huskNil(@"the root view controller cannot be paged"); return nil; }
         HuskNativeHomeController *home = [HuskNativeHomeController new];
         home.manager = manager;
         home.folder = folder;
@@ -417,6 +470,7 @@ static UIImage *applicationIcon(NSString *bundleIdentifier, CGFloat scale) {
         objc_setAssociatedObject(manager, &homeKey, home.menu, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return home;
     } @catch (NSException *exception) {
+        huskNil([NSString stringWithFormat:@"%@ raised %@", exception.name, exception.reason]);
         return nil;
     }
 }
@@ -514,7 +568,9 @@ static UIImage *applicationIcon(NSString *bundleIdentifier, CGFloat scale) {
 
 - (void)setHomeEditing:(BOOL)editing {
     @try {
-        [self.manager setEditing:editing animated:YES];
+        if ([self.manager respondsToSelector:@selector(setEditing:animated:)]) {
+            [self.manager setEditing:editing animated:YES];
+        }
     } @catch (NSException *exception) {
         self.failed = YES;
         self.folder.view.hidden = YES;
