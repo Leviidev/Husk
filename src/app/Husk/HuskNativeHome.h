@@ -15,6 +15,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface HuskNativeHomeController : UIViewController
 + (nullable instancetype)makeController NS_SWIFT_NAME(make());
 @property (nonatomic, copy, nullable) void (^onReady)(BOOL available);
+@property (nonatomic, copy, nullable) void (^onEditingChanged)(BOOL editing);
 @property (nonatomic, copy, nullable) void (^onOpen)(NSString *identifier, CGRect imageFrame);
 @property (nonatomic, copy, nullable) NSArray<UIMenuElement *> *(^menuItems)(NSString *identifier, CGRect imageFrame);
 - (void)replacePages:(NSArray<NSArray<HuskNativeHomeTile *> *> *)pages dock:(NSArray<HuskNativeHomeTile *> *)dock;

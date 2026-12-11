@@ -10,6 +10,7 @@ struct NativeSpringboard: View {
     let entries: [SpringboardEntry]
     let topInset: CGFloat
     @Binding var ready: Bool
+    @Binding var editing: Bool
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var scale
@@ -34,7 +35,7 @@ struct NativeSpringboard: View {
             if let native, native.revision == key {
                 let grid = Array(native.tiles.prefix(entries.count))
                 NativeFolder(board: native, capacity: capacity, pages: SpringboardPager.chunks(grid, size: capacity),
-                             dock: Array(native.tiles.suffix(dock.count)), ready: $ready,
+                             dock: Array(native.tiles.suffix(dock.count)), ready: $ready, editing: $editing,
                              open: { id, frame in
                                  visible.first(where: { $0.id == id })?.open(from: frame)
                              }, menu: { id, frame in
@@ -133,6 +134,7 @@ private struct NativeFolder: UIViewControllerRepresentable {
     let pages: [[HuskNativeHomeTile]]
     let dock: [HuskNativeHomeTile]
     @Binding var ready: Bool
+    @Binding var editing: Bool
     let open: (String, CGRect) -> Void
     let menu: (String, CGRect) -> [UIMenuElement]
 
@@ -150,7 +152,9 @@ private struct NativeFolder: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIViewController, context: Context) {
         guard let controller = controller as? HuskNativeHomeController else { return }
         let readiness = $ready
+        let editing = $editing
         controller.onReady = { available in readiness.wrappedValue = available }
+        controller.onEditingChanged = { active in editing.wrappedValue = active }
         controller.onOpen = open
         controller.menuItems = menu
         guard context.coordinator.revision != board.revision || context.coordinator.capacity != capacity else { return }

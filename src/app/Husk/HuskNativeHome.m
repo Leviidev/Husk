@@ -168,6 +168,17 @@ static id menuForTile(id manager, SEL selector, id view) {
 
 static BOOL showCloseBox(id manager, SEL selector, id view) { return NO; }
 
+static void setEditing(id manager, SEL selector, BOOL editing, BOOL animated) {
+    struct objc_super parent = { manager, class_getSuperclass(managerClass) };
+    ((void (*)(struct objc_super *, SEL, BOOL, BOOL))objc_msgSendSuper)(&parent, selector, editing, animated);
+    HuskNativeHomeMenu *menu = objc_getAssociatedObject(manager, &homeKey);
+    __weak HuskNativeHomeController *home = menu.home;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        void (^onEditingChanged)(BOOL) = home.onEditingChanged;
+        if (onEditingChanged) onEditingChanged([home.manager isEditing]);
+    });
+}
+
 static BOOL addOverride(Class child, Class base, NSString *name, const char *encoding, IMP imp) {
     SEL selector = NSSelectorFromString(name);
     Method method = class_getInstanceMethod(base, selector);
@@ -200,7 +211,8 @@ static BOOL loadNativeHome(void) {
         !addOverride(manager, baseManager, @"iconTapped:", "v24@0:8@16", (IMP)openTile) ||
         !addOverride(manager, baseManager, @"iconTapped:modifierFlags:", "v32@0:8@16q24", (IMP)openTileWithModifiers) ||
         !addOverride(manager, baseManager, @"contextMenuDelegateForIconView:", "@24@0:8@16", (IMP)menuForTile) ||
-        !addOverride(manager, baseManager, @"iconShouldAllowCloseBoxTap:", "B24@0:8@16", (IMP)showCloseBox)) {
+        !addOverride(manager, baseManager, @"iconShouldAllowCloseBoxTap:", "B24@0:8@16", (IMP)showCloseBox) ||
+        !addOverride(manager, baseManager, @"setEditing:animated:", "v24@0:8B16B20", (IMP)setEditing)) {
         if (tile) objc_disposeClassPair(tile);
         if (manager) objc_disposeClassPair(manager);
         return NO;

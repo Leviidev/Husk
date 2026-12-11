@@ -20,6 +20,14 @@ struct SpringboardView: View {
     @ObservedObject private var ps4 = PS4Store.shared
     @AppStorage("husk.nativeHome") private var nativeEnabled = Self.nativeByDefault
     @State private var nativeReady = false
+    @State private var nativeEditing = false
+    @State private var needsAccessibleReplica = Self.assistiveNavigationActive
+
+    private static var assistiveNavigationActive: Bool {
+        UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+    }
+
+    private var useNative: Bool { nativeEnabled && !needsAccessibleReplica }
 
     private static var nativeByDefault: Bool {
         #if targetEnvironment(simulator)
@@ -60,18 +68,27 @@ struct SpringboardView: View {
             .allowsHitTesting(!nativeReady)
             .accessibilityHidden(nativeReady)
 
-            if #available(iOS 27.0, *), nativeEnabled {
-                NativeSpringboard(entries: entries, topInset: insets.top, ready: $nativeReady)
+            if #available(iOS 27.0, *), useNative {
+                NativeSpringboard(entries: entries, topInset: insets.top, ready: $nativeReady, editing: $nativeEditing)
                 if nativeReady {
-                    SpringboardStatusBar(topInset: insets.top)
+                    SpringboardStatusBar(topInset: insets.top, showsIndicators: !nativeEditing)
                         .allowsHitTesting(false)
                 }
             }
         }
         .ignoresSafeArea()
         .accessibilityIdentifier("springboard")
-        .onChange(of: nativeEnabled) { enabled in
-            if !enabled { nativeReady = false }
+        .onChange(of: useNative) { enabled in
+            if !enabled {
+                nativeReady = false
+                nativeEditing = false
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
+            needsAccessibleReplica = Self.assistiveNavigationActive
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.switchControlStatusDidChangeNotification)) { _ in
+            needsAccessibleReplica = Self.assistiveNavigationActive
         }
     }
 }
@@ -189,6 +206,7 @@ struct SpringboardWallpaper: View {
 /// top of every screen it appears on.
 struct SpringboardStatusBar: View {
     let topInset: CGFloat
+    var showsIndicators = true
 
     var body: some View {
         TimelineView(.everyMinute) { context in
@@ -196,11 +214,13 @@ struct SpringboardStatusBar: View {
                 Text(Self.time(context.date))
                     .font(.system(size: 17, weight: .semibold))
                 Spacer(minLength: 0)
-                Image(systemName: "cellularbars")
-                    .font(.system(size: 15, weight: .semibold))
-                Image(systemName: "wifi")
-                    .font(.system(size: 16, weight: .semibold))
-                SpringboardBattery()
+                if showsIndicators {
+                    Image(systemName: "cellularbars")
+                        .font(.system(size: 15, weight: .semibold))
+                    Image(systemName: "wifi")
+                        .font(.system(size: 16, weight: .semibold))
+                    SpringboardBattery()
+                }
             }
         }
         .foregroundStyle(.white)
