@@ -455,19 +455,14 @@ final class WebAppRuntime: NSObject {
         for (i, b) in buttons.enumerated() {
             alert.addAction(UIAlertAction(title: b, style: .default) { _ in done(i, alert.textFields?.first?.text) })
         }
-        guard let top = Self.topController(from: webView) else { done(0, field); return }
-        top.present(alert, animated: true)
+        guard HuskTop.controller() != nil else { done(0, field); return }
+        HuskTop.present(alert)
         #else
         done(0, field)
         #endif
     }
 
     #if canImport(UIKit)
-    static func topController(from view: UIView) -> UIViewController? {
-        var vc = view.window?.rootViewController
-        while let presented = vc?.presentedViewController { vc = presented }
-        return vc
-    }
     #endif
 }
 

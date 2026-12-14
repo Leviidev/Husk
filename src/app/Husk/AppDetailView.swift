@@ -24,6 +24,11 @@ enum LibraryRoute: Hashable {
     @Published var tab: HuskTab = .home
     @Published var home: [LibraryRoute] = []
     @Published var library: [LibraryRoute] = []
+    /// The home screen's own stack: the pages its icons push. Kept apart from
+    /// `home` because the tab UI's stack stays mounted underneath the home screen,
+    /// and two stacks bound to one path both build the route -- the hidden one
+    /// would take the page that clears a game's one-shot autoplay.
+    @Published var springboardPath: [LibraryRoute] = []
     @Published var libraryFilter: LibraryFilter = .all
     /// The platform chips on Home and in the Library: one choice, shared by both.
     @Published var platform: PlatformFilter = .all

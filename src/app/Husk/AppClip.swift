@@ -101,15 +101,10 @@ enum AppClip {
             safari.dismissButtonStyle = .done
             safari.presentationController?.delegate = server
             server.retainUntilDismissed(safari)
-            topController()?.present(safari, animated: true)
+            HuskTop.present(safari)
         }
     }
 
-    private static func topController() -> UIViewController? {
-        var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
-        while let next = top?.presentedViewController { top = next }
-        return top
-    }
 }
 
 /// A one-file HTTP server on 127.0.0.1: GET anything answers the profile, as iOS wants it served to install it.

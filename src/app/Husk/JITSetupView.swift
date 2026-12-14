@@ -14,7 +14,6 @@ struct JITSetupFlow: View {
     @ObservedObject private var jit = JITCoordinator.shared
     @ObservedObject private var pairing = OnDevicePairing.shared
     @State private var path: [Step] = []
-    @State private var importing = false
     @Environment(\.dismiss) private var dismiss
 
     private var device: String { OnDevicePairing.deviceKind }
@@ -35,13 +34,6 @@ struct JITSetupFlow: View {
                 }
         }
         .tint(Theme.accent)
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.propertyList, .data]) { result in
-            switch result {
-            case .success(let url): jit.importPairingFile(url)
-            case .failure(let failure):
-                HuskLog.log("jit", "pairing import failed: \(failure.localizedDescription)")
-            }
-        }
         .onAppear {
             jit.refreshPairingStatus()
             pairing.reset()
@@ -54,6 +46,17 @@ struct JITSetupFlow: View {
         // Swiping the sheet away, or a copy shown from onboarding, must not
         // leave a request to show it again behind.
         .onDisappear { jit.showSetup = false }
+    }
+
+    /// Husk's own file picker, presented from whatever is in front. SwiftUI's
+    /// importer goes quiet when its host is rebuilt, and a pairing file that cannot
+    /// be chosen leaves JIT unset-up with nothing to show for the tap.
+    private func choosePairingFile() {
+        HuskFilePicker.present(types: [.propertyList, .data], multiple: false, asCopy: true) { urls in
+            guard let url = urls.first else { return }
+            HuskLog.log("jit", "pairing file chosen: \(url.lastPathComponent)")
+            jit.importPairingFile(url)
+        }
     }
 
     private func close() {
@@ -242,10 +245,10 @@ struct JITSetupFlow: View {
         } actions: {
             if jit.pairingSource == .imported {
                 Button("Continue") { path.append(.connect) }.buttonStyle(PrimaryButtonStyle())
-                Button("Choose another file") { importing = true }
+                Button("Choose another file") { choosePairingFile() }
                     .font(.system(size: 15, weight: .medium))
             } else {
-                Button { importing = true } label: { Label("Choose pairing file", systemImage: "folder") }
+                Button { choosePairingFile() } label: { Label("Choose pairing file", systemImage: "folder") }
                     .buttonStyle(PrimaryButtonStyle())
             }
         }

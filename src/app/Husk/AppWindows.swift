@@ -135,7 +135,11 @@ private struct AppWindow: View {
         .shadow(color: .black.opacity(windows.maximized ? 0 : 0.35), radius: 18, y: 6)
         .position(x: f.midX, y: f.midY)
         .onAppear {
-            if app.report?.webKind == nil { CrashReport.gameStarted(app) }
+            if app.report?.webKind == nil {
+                CrashReport.gameStarted(app)
+                PlayGamesSignIn.gameStarting(app)
+                settings.applyRuntimeOptions()
+            }
             model.start()
             UIApplication.shared.isIdleTimerDisabled = settings.keepAwake
         }

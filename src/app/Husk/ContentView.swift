@@ -38,8 +38,24 @@ struct ContentView: View {
     @ObservedObject private var updates = AppUpdates.shared
     @State private var showWhatsNew = false
     @AppStorage(Holiday.key) private var holiday = true
+    /// Husk 3.5 opens onto the home screen instead of onto the tabs. On unless
+    /// someone turned it off in Settings > Appearance.
+    @AppStorage(Springboard.key) private var homeScreen = true
+    @ObservedObject private var springboard = SpringboardState.shared
+    @State private var needsAccessibleReplica = Self.assistiveNavigationActive
+    /// Whether Android's own pill is showing over a guest opened from the home
+    /// screen: it holds the keyboard, the console and the way out, so it is put
+    /// away by default and brought back with a pull down from the top edge.
+    @State private var guestChrome = false
 
     var body: some View {
+        HomeRenderer(entries: springboardEntries, topInset: ScreenInsets.current.top,
+                     nativeRequested: nativeHomeRequested, allowsSystemStatusBar: allowsSystemStatusBar) { home in
+            root(home)
+        }
+    }
+
+    private func root(_ home: HomeSurface) -> some View {
         ZStack {
             // The tabs, and the guest on top of them.
             //
@@ -74,6 +90,20 @@ struct ContentView: View {
                 Snowfall().ignoresSafeArea()
             }
 
+            // The home screen: what Husk opens onto from 3.5 on.
+            //
+            // Over the tabs rather than in place of them, for the same reason the
+            // guest is over them: nothing underneath is torn down, so an icon is a
+            // reveal rather than a rebuild, and the tab UI stays there -- whole,
+            // tab bar and all -- behind the Husk icon.
+            if homeScreen {
+                home
+                    .ignoresSafeArea(.container)
+                    .opacity(springboardUp ? 1 : 0)
+                    .allowsHitTesting(springboardUp)
+                    .animation(.snappy(duration: 0.22), value: springboardUp)
+            }
+
             // Multitasking: an app in a window over everything else in Husk (AppWindows.swift).
             AppWindowLayer()
                 .ignoresSafeArea(.keyboard)
@@ -98,11 +128,39 @@ struct ContentView: View {
             }
 
             if started && runner.isRunning {
+                // Opened from the home screen, Android's screen carries no Husk
+                // chrome: it is an app on a phone, and the way out is the home
+                // indicator. With the home screen off, the tab UI keeps its own
+                // controls over the guest as it always had.
                 GuestScreenView(showLogs: $showLogs,
-                                chromeHidden: false,
-                                onBack: { showGuestScreen = false })
+                                chromeHidden: homeScreen && !guestChrome,
+                                onBack: {
+                                    showGuestScreen = false
+                                    // Every way out restores the bare guest, so the
+                                    // next visit starts hidden again.
+                                    guestChrome = false
+                                    // And lands on the home grid: whatever page the
+                                    // guest was opened from is done.
+                                    SpringboardState.returnHome()
+                                })
                     .opacity(showGuestScreen ? 1 : 0)
                     .allowsHitTesting(showGuestScreen)
+                    .huskHideSystemOverlays(showGuestScreen)
+            }
+
+            // Android opened from the home screen wears no Husk chrome, which is
+            // also where its keyboard and rotation controls live. A pull down from
+            // the top edge brings the pill back for this visit, the way iOS reveals
+            // things over a full-screen app.
+            if homeScreen, showGuestScreen, !guestChrome, started, runner.isRunning {
+                GuestChromeSummon { withAnimation(.easeInOut(duration: 0.2)) { guestChrome = true } }
+            }
+
+            // The way home from inside an app: the swipe along the bottom edge
+            // every iPhone has. Only mounted while there is something to come home
+            // from, and only the bottom strip, so it takes nothing from the app.
+            if homeScreen && showingSomething {
+                HomeIndicatorSwipe { goHome() }
             }
 
             // Over the tabs and over the start screen: when Husk is starting
@@ -129,6 +187,12 @@ struct ContentView: View {
 
         }
         .tint(theme.accentColor)
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
+            needsAccessibleReplica = Self.assistiveNavigationActive
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.switchControlStatusDidChangeNotification)) { _ in
+            needsAccessibleReplica = Self.assistiveNavigationActive
+        }
         // The user's appearance: the system's, unless they pinned one. Set on the
         // window rather than with .preferredColorScheme — see Theme.apply.
         .onAppear { Theme.apply(appearance) }
@@ -168,10 +232,11 @@ struct ContentView: View {
         }
         .task { await updates.check() }
         .task { await CompatibilityStore.shared.refresh() }
-        .sheet(isPresented: $router.showFiles) { FilesTab() }
-        .sheet(isPresented: $router.showDownloads) { DownloadsTab() }
-        .sheet(isPresented: $router.showProfile) { ProfileView() }
-        .sheet(isPresented: $router.showImport) { ImportView() }
+        // While a screen opened from an icon is up, it presents these itself.
+        .sheet(isPresented: rootSheet($router.showFiles)) { FilesTab() }
+        .sheet(isPresented: rootSheet($router.showDownloads)) { DownloadsTab() }
+        .sheet(isPresented: rootSheet($router.showProfile)) { ProfileView() }
+        .sheet(isPresented: rootSheet($router.showImport)) { ImportView() }
         .task { await Account.shared.refresh() }
         // Pictures for the apps here: read the index on launch and whenever the set of apps changes.
         .task(id: showcasePackages) { showcase.refresh(for: showcasePackages) }
@@ -183,8 +248,9 @@ struct ContentView: View {
             let n = showcase.updates.count
             Text("Metadata for \(n) of your app\(n == 1 ? "" : "s") has been updated. Would you like to download the updates?")
         }
-        // An APK shared to Husk: where does it go?
-        .sheet(isPresented: Binding(get: { !incoming.waiting.isEmpty },
+        // An APK shared to Husk: where does it go? While a screen opened from an icon
+        // is up, that screen asks: this one's view is behind it.
+        .sheet(isPresented: Binding(get: { !incoming.waiting.isEmpty && springboard.surface == nil },
                                     set: { if !$0 { incoming.discard() } })) {
             IncomingChooser()
                 .huskDetents([.medium], dragIndicator: true)
@@ -197,9 +263,51 @@ struct ContentView: View {
                 router.pendingAndroidLaunch = nil
                 host.launch(pkg) { showGuestScreen = true }
             }
+            // Android asked for from its home-screen icon while it was still
+            // starting: show its screen now that there is one.
+            if ready, springboard.pendingGuest {
+                springboard.pendingGuest = false
+                showGuestScreen = true
+            }
         }
+        // Android's own screens -- the start warning, the guest -- are the root's,
+        // under any screen an icon opened: that screen steps aside for them rather
+        // than covering the thing the person just asked for. The whole way home, not
+        // just the surface: a page left on the path keeps the home screen aside for
+        // a screen nobody can see.
+        .onChange(of: confirmAndroid) { showing in if showing { SpringboardState.returnHome() } }
+        .onChange(of: showGuestScreen) { shown in if shown { SpringboardState.returnHome() } }
+        // A page popped back to the top of its stack is the home screen's again.
+        .onChange(of: router.springboardPath) { path in
+            if homeScreen, path.isEmpty, springboard.surface == .library { springboard.surface = nil }
+        }
+        // A route pushed into the tab UI from outside Husk -- a husk:// game link,
+        // an APK shared in -- belongs to the home screen while the tab UI is not
+        // the thing on screen: it moves into the home screen's own stack, and
+        // whatever surface was covering the screen steps aside for it. Inside the
+        // Husk app (`.husk`) it stays the tab UI's, because that is the app the
+        // person is using and its own stack is what should move.
+        .onChange(of: router.home) { path in
+            guard homeScreen, !path.isEmpty, springboard.surface != .husk else { return }
+            // Onto what is already open, never over it. Replacing the stack would
+            // pop a page whose game may be running in a cover above this one, and
+            // popping it stops the game with nothing to confirm it. A link goes on
+            // top; nothing under it is torn down.
+            if springboard.surface == .library, !router.springboardPath.isEmpty {
+                router.springboardPath += path
+            } else {
+                router.springboardPath = path
+                springboard.surface = .library
+            }
+            router.home = []
+        }
+        // The home screen's screens grow out of their icons and shrink back.
+        // A published change rather than `.onChange`: the home renderer rebuilds
+        // this branch as the renderer settles, and an identity change makes
+        // `.onChange` drop the comparison, which is how a tap could open nothing.
+        .onReceive(springboard.$surface.removeDuplicates()) { transition(to: $0) }
         .onChange(of: host.busy) { _ in incoming.installForAndroidIfReady() }
-        .sheet(isPresented: $jit.showSetup) { JITSetupFlow() }
+        .sheet(isPresented: rootSheet($jit.showSetup)) { JITSetupFlow() }
         // The built-in helper attaches while Husk stays in the foreground, so
         // there is no relaunch to trigger the region claim below; this is it.
         .onChange(of: jit.attachGeneration) { _ in evaluate() }
@@ -231,6 +339,94 @@ struct ContentView: View {
             // StikDebug relaunches Husk after attaching, so returning to the
             // foreground is the moment worth re-checking, not first launch.
             if phase == .active { evaluate() }
+        }
+    }
+
+    // MARK: home screen
+
+    private static var assistiveNavigationActive: Bool {
+        UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+    }
+
+    private var nativeHomeRequested: Bool {
+        homeScreen && !needsAccessibleReplica && ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 24
+    }
+
+    private var allowsSystemStatusBar: Bool {
+        springboardUp && !booting && !showOnboarding && !showWhatsNew && !confirmAndroid
+    }
+
+    private var springboardEntries: [SpringboardEntry] {
+        let apps = Launcher.items(store: tlStore, host: host).filter {
+            switch $0 {
+            case .game, .app: return true
+            case .ps4, .android: return false
+            }
+        }
+        return SpringboardApp.grid.map(SpringboardEntry.app)
+            + Launcher.byRecent(apps).map(SpringboardEntry.item)
+    }
+
+    /// True while the home screen is the thing on the screen.
+    ///
+    /// Not only "no app is open": a page pushed on one of the tabs is the tab UI
+    /// showing, and routes can be pushed from anywhere in Husk, so the home screen
+    /// steps aside for any of those rather than covering them.
+    private var springboardUp: Bool {
+        homeScreen && springboard.surface == nil && !showGuestScreen
+            && router.springboardPath.isEmpty && router.home.isEmpty && router.library.isEmpty
+    }
+
+    /// Whether an app, a game or one of the home screen's own screens is open.
+    private var showingSomething: Bool {
+        showGuestScreen || springboard.surface != nil
+            || !router.springboardPath.isEmpty || !router.home.isEmpty || !router.library.isEmpty
+    }
+
+    /// Open or close a screen from the home screen the way a phone does it.
+    ///
+    /// An app does not slide up from the bottom on iOS: the screen starts as small
+    /// as the icon that opened it, with the icon's own centre as its anchor, and
+    /// springs to full size; closing runs the same motion backwards. A slide is
+    /// the one transition that gives the whole thing away as a sheet inside an app.
+    ///
+    /// The handoff for a translation-layer game is the page's own start
+    /// (`GamePage.play`): a launch splash that stays up until the game's surface is
+    /// ready belongs there, between this zoom and the game's first frame.
+    /// A sheet the root only presents when the home screen is the top level: a
+    /// surface presented on the window takes these over.
+    private func rootSheet(_ flag: Binding<Bool>) -> Binding<Bool> {
+        Binding(get: { flag.wrappedValue && springboard.surface == nil }, set: { flag.wrappedValue = $0 })
+    }
+
+    private func transition(to surface: SpringboardState.Surface?) {
+        guard let surface else {
+            SpringboardScreens.close()
+            return
+        }
+        let origin = springboard.launchOrigin.map {
+            CGRect(x: $0.center.x - $0.side / 2, y: $0.center.y - $0.side / 2,
+                   width: $0.side, height: $0.side)
+        }
+        HuskLog.log("home", "opening \(surface.id); origin \(String(describing: origin)); home=\(homeScreen)")
+        SpringboardScreens.open(surface, origin: origin)
+    }
+
+    /// Back to the home screen, as the home indicator does on a phone.
+    ///
+    /// Nothing is stopped: Android keeps running behind the home screen, and a
+    /// game's page is still where it was, so the icon that opened it opens that
+    /// again rather than starting over.
+    private func goHome() {
+        withAnimation(.snappy(duration: 0.22)) {
+            if showGuestScreen {
+                showGuestScreen = false
+                guestChrome = false
+                SpringboardState.returnHome()
+            } else {
+                SpringboardState.returnHome()
+                router.library = []
+            }
         }
     }
 
@@ -376,6 +572,84 @@ struct ContentView: View {
         bridge.startWatching()
         GuestBridge.shared.startHealthWatch()
         if QemuRunner.soundEnabled { HuskAudio.shared.start() }
+    }
+}
+
+private struct HomeRenderer<Root: View>: View {
+    let entries: [SpringboardEntry]
+    let topInset: CGFloat
+    let nativeRequested: Bool
+    let allowsSystemStatusBar: Bool
+    let root: (HomeSurface) -> Root
+
+    private enum Renderer {
+        case preparing
+        case native(HuskNativeHomeController)
+        case replica
+    }
+
+    @State private var renderer: Renderer = .preparing
+
+    private var showsNative: Bool {
+        guard nativeRequested else { return false }
+        if case .replica = renderer { return false }
+        return true
+    }
+
+    var body: some View {
+        let controller: HuskNativeHomeController? = if case let .native(controller) = renderer { controller } else { nil }
+        root(HomeSurface(entries: entries, topInset: topInset, showsNative: showsNative,
+                         controller: controller) { ready in
+            if ready {
+                HuskLog.log("home", "Apple’s native home is ready")
+            } else {
+                useReplica()
+            }
+        })
+        .background(alignment: .topLeading) {
+            Color.clear.frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .task(id: nativeRequested) {
+                    if !nativeRequested {
+                        renderer = .preparing
+                    } else if let controller = HuskNativeHomeController.make() {
+                        renderer = .native(controller)
+                    } else {
+                        useReplica()
+                    }
+                }
+        }
+        .statusBarHidden(!allowsSystemStatusBar || !showsNative)
+    }
+
+    private func useReplica() {
+        renderer = .replica
+        HuskLog.log("home", "Native home unavailable; mounting the replica")
+    }
+}
+
+private struct HomeSurface: View {
+    let entries: [SpringboardEntry]
+    let topInset: CGFloat
+    let showsNative: Bool
+    let controller: HuskNativeHomeController?
+    let onReady: (Bool) -> Void
+
+    var body: some View {
+        ZStack {
+            if #available(iOS 16.0, *), showsNative {
+                SpringboardWallpaper()
+                if let controller {
+                    NativeSpringboard(entries: entries, topInset: topInset, controller: controller, onReady: onReady)
+                }
+            } else {
+                SpringboardView(entries: entries, topInset: topInset)
+                    .background { SpringboardWallpaper() }
+                    .onAppear { HuskLog.log("home", "SwiftUI home replica mounted: \(entries.count) icons") }
+            }
+        }
+        .accessibilityIdentifier("springboard")
     }
 }
 
@@ -534,8 +808,6 @@ struct GuestScreenView: View {
         // On the screen rather than the button: the chrome can hide while the
         // document picker is up, and an importer attached to a view that goes
         // away goes away with it.
-        .statusBarHidden(true)
-        .huskHideSystemOverlays()
         .sheet(isPresented: $showControls) {
             ControlsSheet(keyboard: $keyboard)
                 .huskDetents([.height(300)])
