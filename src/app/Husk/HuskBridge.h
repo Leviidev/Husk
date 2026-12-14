@@ -14,6 +14,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef __OBJC__
+#import "HuskNativeHome.h"
+#endif
+
 /* Mirrors HuskFrameInfo in husk-display.h. */
 typedef struct HuskFrameInfo {
     const void *pixels;

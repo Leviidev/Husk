@@ -278,15 +278,32 @@ final class TranslationLayerStore: ObservableObject {
     }
 
     func add(_ urls: [URL], move: Bool = false) {
-        guard !urls.isEmpty, busy == nil else { return }
+        guard !urls.isEmpty else {
+            HuskLog.log("tl", "add: nothing to add")
+            return
+        }
+        guard busy == nil else {
+            HuskLog.log("tl", "add: refused, already \(busy ?? "") for \(urls.map(\.lastPathComponent))")
+            return
+        }
+        let root = TranslationLayer.root
+        HuskLog.log("tl", "add \(urls.map(\.lastPathComponent)) move=\(move) -> \(root.path) "
+            + "(exists=\(FileManager.default.fileExists(atPath: root.path)) "
+            + "writable=\(FileManager.default.isWritableFile(atPath: root.path)))")
         busy = urls.count == 1 ? "Adding \(urls[0].lastPathComponent)…"
                                : "Adding \(urls.count) APKs…"
         Task.detached(priority: .userInitiated) {
             let failure = Self.ingest(urls, move: move)
+            let folders = ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [])
+                .filter { FileManager.default.fileExists(atPath:
+                    root.appendingPathComponent($0).appendingPathComponent("report.json").path) }
+            HuskLog.log("tl", "add \(failure == nil ? "finished" : "failed: \(failure!)"); "
+                + "\(folders.count) app folder(s) in \(root.path)")
             await MainActor.run {
                 self.busy = nil
                 self.lastError = failure
                 self.reload()
+                HuskLog.log("tl", "store now holds \(self.apps.count) app(s): \(self.apps.map(\.label))")
                 if failure == nil, move { self.adoptDroppedAPKs() }      // the next one waiting, if several were put there
             }
         }

@@ -232,13 +232,11 @@ enum PS4Keyboard {
     @MainActor private static func present(title: String, initial: String, maxChars: Int,
                                            done: @escaping @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> Void,
                                            ctx: UnsafeMutableRawPointer?) {
-        let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
-        guard var top = root else {
+        guard HuskTop.controller() != nil else {
             HuskLog.log("ps4", "keyboard asked for, but there is no window to show it in; cancelled")
             done(ctx, nil)
             return
         }
-        while let p = top.presentedViewController { top = p }
         HuskLog.log("ps4", "the game asked for text (\(title.isEmpty ? "no title" : title), up to \(maxChars) characters)")
         let alert = UIAlertController(title: title.isEmpty ? "Enter Text" : title, message: nil, preferredStyle: .alert)
         alert.addTextField {
@@ -252,6 +250,6 @@ enum PS4Keyboard {
             if maxChars > 0, text.count > maxChars { text = String(text.prefix(maxChars)) }
             text.withCString { done(ctx, $0) }
         })
-        top.present(alert, animated: true)
+        HuskTop.present(alert)
     }
 }
