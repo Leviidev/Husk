@@ -25,6 +25,10 @@ keeps on its own server under the player's Play Games ID. What changed:
      The copy is flushed with a fence behind it and waited for at the next swap, not with `glFinish` after each one, so
      the game can work on the next frame while the GPU draws this one. `TL_GPU_HANDOFF_FINISH=1` waits with `glFinish` as
      before. (Tried on an iPhone with Idling to Rule the Gods.)
+   - Unity 6 keeps up to 65536 anonymous mappings, and every `mmap`, `munmap` and `madvise` of the guest's read the whole
+     table from the start, two or three times under one lock. The table is now kept in address order and searched by
+     halving, and its total is kept as it changes (`husk-tl-bionic-io.c`). What it holds is the same: a host test compared
+     it with the old code over 1.35 million random maps and unmaps.
 3. **Play without JIT.** With Settings › Play without JIT, Unity 6 died half a second after it started: iOS's report said
    `CODESIGNING Invalid Page`, on Unity Main Thread, at a `blr` into libunity's copy range (the image size plus a function's
    offset). A dylib copies every non-executable page after the image, read-only ones too, and the rewritten code named the
@@ -50,12 +54,54 @@ keeps on its own server under the player's Play Games ID. What changed:
    - The crash report names SIGTRAP and SIGBUS too.
    - `net: the game looks up <host>` notes each server a game contacts once, and no longer says `-- not found` for an
      `AI_NUMERICHOST` check of a host name.
+6. **The sign-in offer, for any game that uses Play Games.** Pressing Play with no Google account in Husk offered the
+   sign-in only for the games known to keep progress under their player (`PlayGamesSignIn.onlineSaveGames`: ITRTG). It is
+   now also offered for a game whose manifest has the `com.google.android.gms.games.APP_ID` meta-data, which the Play Games
+   SDK requires of a game (read from the base APK once per run). Husk does not know whether such a game saves online, so the
+   words say it may, and **Play Without Signing In** is remembered for that game: it is not asked again. A game in the list
+   is asked once on every run of Husk, as before.
+7. **Updating a game in place.** A newer version downloaded from the Store used to become a second game with nothing saved
+   in it. The game's page now has a **Version** section (`GameUpdate.swift`): the version that is here, **Check for Update**
+   (Google Play, through the Store's session; also quietly when the page opens, at most once an hour), **Update to
+   <version>**, and **Update from a File**. An APK shared or picked into Husk with the package of a game in the library is
+   offered as **Update <game>**, beside adding it as a separate game. `TranslationLayerStore.update` does the swap:
+   - The new files are placed in `.update-new` inside the game's folder, by the same code that places a new game's
+     (`place`), and checked there: the same package, a base APK and not only a split, and not an older `versionCode` (a
+     game's saves often do not load in an older version). Anything else is refused and the game is left as it was.
+   - The old APKs (and `obb/`, when the new version brings its own) are moved to `.update-old`, the new ones are moved in,
+     then the old ones are deleted. Markers in `.update-old` (`displaced`, `complete`) say how far it got, so a swap that
+     fails, or that Husk is closed in the middle of, is undone when the library is next read, and the game is as it was.
+   - Everything the game saved stays. Only what is made again from the APKs is cleared from its data folders: the empty
+     stand-ins for its libraries, the links to its splits, `code_cache`, and Unity's unpacked `il2cpp` data, which must match
+     the new `libil2cpp`. The icon, package and report are read again; a name the person gave the game is kept.
+   - A game started in this run of Husk is not updated (its files are open): Husk says to close it and open it again first.
+
+   Tried on an iPhone with Idling to Rule the Gods.
+8. **Play without JIT's certificate.** One player's games all failed without JIT: iOS refused every library Husk signed
+   (`code signature invalid`), and the game died later with a Java error that read like a missing feature. Husk had only
+   checked that the imported certificate's team matched Husk's, never that the certificate still worked; a free Apple ID's
+   is replaced when SideStore or AltStore refreshes, and signing in with the same Apple ID elsewhere can revoke it.
+   - **On import**, the .p12's certificate is compared with the certificates in Husk's own code signature
+     (`husk_p12_signs_executable`). When it is the same team but not the same certificate, Settings › Play without JIT (and
+     onboarding) says so. The import still succeeds.
+   - **Before a game starts**, an expired certificate is refused with a message saying what to do. After the libraries are
+     signed, one of them (the smallest, preferably `libnativehelper` or `libandroidio`, which every game loads) is
+     `dlopen()`ed once per certificate per run. If iOS refuses its code signature, the game does not start, the message says
+     to import the certificate again or use JIT, and the libraries are signed again next time.
+   - **The app report** (`AppDiagnosis.fromLog`) takes `its dylib does not load … code signature invalid` as the cause
+     before anything that follows it in the log, and names it as a refused signature, not as something Husk lacks. Another
+     dylib that does not load gets its own line.
+   - **The log** printed the certificate's common name for every library signed, and a free Apple ID's holds the person's
+     email address. It now shows only the type and the ID (`iPhone Developer: … (ABCDE12345)`), once per certificate.
+
+   This was built (the fork's 3.4.15) but has not yet been seen refusing a certificate on a device, so the refusal path is
+   untested.
 
 ## Using it
 
 1. Sign in to the **Store** tab with **Sign In with Google**, using the account the game is played with on Android. The
    guest (Aurora) account has no Play Games player. If Play is pressed on a game that uses Play Games with no Google
-   account in Husk, Husk asks once whether to sign in first.
+   account in Husk, Husk asks whether to sign in first (see 6 above).
 2. On the game's page in the Library, **Online Saves › Check Play Games Sign-In** shows the Play Games player and its ID.
 3. The game signs in by itself at start, as on Android.
 
