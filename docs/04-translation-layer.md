@@ -247,3 +247,6 @@ on hardware.
 
   `fuzz.c` is a libFuzzer harness for the two parsers. Neither has crashed in
   300,000 runs under ASan and UBSan.
+- On macOS, run `tests/translation-layer/run_readdir.sh` to check the bionic
+  `readdir_r` and `readdir64_r` exports against a native directory and an APK.
+  The test covers caller-owned buffers, end of directory and error translation.
