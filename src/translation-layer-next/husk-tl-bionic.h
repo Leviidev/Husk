@@ -37,6 +37,11 @@ typedef struct tl_bionic_entry {
 #define TL_DATA(name, ptr)  { name, (void *)(ptr) }
 #define TL_END              { NULL, NULL }
 
+/* Sample before loading the native guest, not on a guest's first query. */
+void tl_guest_memory_begin(void);
+uint64_t tl_guest_memory_total(void);
+uint64_t tl_guest_memory_available(uint64_t total);
+
 /* The tables, one per file. Each ends with TL_END. */
 extern const tl_bionic_entry tl_tab_core[];
 extern const tl_bionic_entry tl_tab_str[];

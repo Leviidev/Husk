@@ -12,6 +12,11 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <libgen.h>
+#include <mach/mach.h>
+#include <TargetConditionals.h>
+#if TARGET_OS_IOS
+#include <os/proc.h>
+#endif
 #include <pthread.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -158,18 +163,71 @@ const char *tl_sysprop(const char *name)
     return NULL;
 }
 
-/* __system_property_find returns an opaque pointer that read() takes back. */
+/* Budget a guest, not the entire phone. Keep this fixed during a launch:
+ * a later call may already include the guest's own allocations. Align down to
+ * the guest page so procfs, sysinfo and sysconf agree without rounding up. */
+static _Atomic uint64_t g_guest_memory_total;
+static uint64_t g_physical_budget;
+static pthread_once_t g_memory_once = PTHREAD_ONCE_INIT;
+
+static void guest_physical_budget(void)
+{
+    uint64_t physical = 0;
+    size_t len = sizeof(physical);
+    if (sysctlbyname("hw.memsize", &physical, &len, NULL, 0) != 0 || len != sizeof(physical) || !physical)
+        physical = 1ull << 30;
+    g_physical_budget = (physical / 2) & ~16383ull;
+}
+
+void tl_guest_memory_begin(void)
+{
+    pthread_once(&g_memory_once, guest_physical_budget);
+    uint64_t total = g_physical_budget;
+#if TARGET_OS_IOS
+    uint64_t headroom = os_proc_available_memory();
+    /* Zero can also mean no applicable process limit. It is not a useful
+     * total; keep the conservative physical fallback in that case. */
+    if (headroom && headroom < total) total = headroom;
+#endif
+    /* Store a page count plus one so even a sub-page ceiling is representable. */
+    atomic_store(&g_guest_memory_total, total / 16384 + 1);
+}
+
+uint64_t tl_guest_memory_total(void)
+{
+    pthread_once(&g_memory_once, guest_physical_budget);
+    uint64_t pages_plus_one = atomic_load(&g_guest_memory_total);
+    /* A query before the native launch must not freeze the launch budget. */
+    return pages_plus_one ? (pages_plus_one - 1) * 16384 : g_physical_budget;
+}
+
+uint64_t tl_guest_memory_available(uint64_t total)
+{
+#if TARGET_OS_IOS
+    /* Do not turn zero headroom into artificial free memory near jetsam. */
+    uint64_t avail = os_proc_available_memory();
+#else
+    vm_statistics64_data_t vm;
+    mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+    host_t host = mach_host_self();
+    kern_return_t kr = host_statistics64(host, HOST_VM_INFO64, (host_info64_t)&vm, &count);
+    mach_port_deallocate(mach_task_self(), host);
+    uint64_t avail = kr == KERN_SUCCESS && count >= HOST_VM_INFO64_COUNT
+        ? (uint64_t)vm.free_count * (uint64_t)getpagesize() : 0;
+#endif
+    return avail < total ? avail : total;
+}
+
 /* sysinfo(2): what the engines ask for to size their caches -- how much RAM there is, and how much is free. */
 typedef struct { long uptime; unsigned long loads[3], totalram, freeram, sharedram, bufferram, totalswap, freeswap; unsigned short procs, pad; unsigned long totalhigh, freehigh; unsigned int mem_unit; char pad2[4]; } guest_sysinfo;
 static int bionic_sysinfo(guest_sysinfo *si)
 {
     memset(si, 0, sizeof(*si));
-    uint64_t mem = 0; size_t len = sizeof(mem);
-    sysctlbyname("hw.memsize", &mem, &len, NULL, 0);
     struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
     si->uptime = ts.tv_sec;
-    si->totalram = (unsigned long)mem;
-    si->freeram = (unsigned long)(mem / 4);
+    uint64_t total = tl_guest_memory_total();
+    si->totalram = (unsigned long)total;
+    si->freeram = (unsigned long)tl_guest_memory_available(total);
     si->mem_unit = 1;
     si->procs = 1;
     return 0;
@@ -561,8 +619,8 @@ static long bionic_sysconf(int name)
     case 38:   return 1024;                                  /* _SC_IOV_MAX */
     case 39: case 40: return 16384;                          /* _SC_PAGESIZE / _SC_PAGE_SIZE */
     case 96: case 97: return getenv("TL_NCPU") ? atol(getenv("TL_NCPU")) : (long)sysconf(_SC_NPROCESSORS_ONLN);   /* _SC_NPROCESSORS_CONF / ONLN */
-    case 98: { uint64_t m = 0; size_t l = sizeof(m); sysctlbyname("hw.memsize", &m, &l, NULL, 0); return (long)(m / 16384); }
-    case 99: { uint64_t m = 0; size_t l = sizeof(m); sysctlbyname("hw.memsize", &m, &l, NULL, 0); return (long)(m / 16384 / 2); }
+    case 98:   return (long)(tl_guest_memory_total() / 16384);
+    case 99:   return (long)(tl_guest_memory_available(tl_guest_memory_total()) / 16384);
     case 100:  return 200809;                                /* _SC_MONOTONIC_CLOCK */
     case 0x4a: return 16384;                                 /* _SC_THREAD_STACK_MIN-ish */
     default:
