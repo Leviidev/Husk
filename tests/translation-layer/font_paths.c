@@ -35,6 +35,11 @@ int main(void) {
     unsetenv("ANDROID_ROOT"); check("/system/fonts/CJK.ttc",file);
     tl_set_system_fonts_dir(NULL);
     check("/runtime/java-data/fonts/CJK.ttc","/runtime/java-data/fonts/CJK.ttc");
+    /* the host's own system folder is hidden: Python (and Ren'Py with it) takes SystemVersion.plist to mean a Mac */
+    check("/System/Library/CoreServices/SystemVersion.plist", "/husk-not-on-android/System/Library/CoreServices/SystemVersion.plist");
+    check("/System/Library", "/husk-not-on-android/System/Library");
+    check("/System/LibraryOther", "/System/LibraryOther");
+    { char b[1024]; assert(access(tl_path_resolve("/System/Library/CoreServices/SystemVersion.plist", b, sizeof(b)), F_OK) != 0); }
     snprintf(file,sizeof(file),"%s/Latin.ttf",fonts);unlink(file);rmdir(fonts);rmdir(extra);rmdir(root);
-    puts("PASS: bundled/downloaded fonts, absent fallback, path boundaries, unrelated data");
+    puts("PASS: bundled/downloaded fonts, absent fallback, path boundaries, unrelated data, hidden host system folder");
 }
