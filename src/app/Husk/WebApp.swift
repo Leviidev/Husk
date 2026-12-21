@@ -176,6 +176,19 @@ final class WebAppRuntime: NSObject {
             var t = e.target;
             if (t && t !== window && (t.src || t.href)) post('could not load ' + t.tagName.toLowerCase() + ' ' + (t.src || t.href));
           }, true);
+          // A page that sends itself somewhere: the script that asked, while it is still on the stack (the Navigation API's event
+          // fires inside location.href = ...), and the code around that line, read from the app's own file.
+          if (window.navigation && navigation.addEventListener) navigation.addEventListener('navigate', function (e) {
+            var stack = String(new Error().stack || '');
+            post('navigating to ' + (e.destination && e.destination.url) + '; stack: ' + stack.split('\\n').slice(0, 10).join(' | '));
+            var m = stack.match(/([a-z]+:\\/\\/[^\\s()@]+\\.(?:js|html?)):(\\d+):(\\d+)/);
+            if (!m) return;
+            try {
+              var x = new XMLHttpRequest(); x.open('GET', m[1], false); x.send();
+              var line = x.responseText.split('\\n')[+m[2] - 1] || '', col = +m[3];
+              post('the code at ' + m[1] + ':' + m[2] + ':' + col + ': ' + line.slice(Math.max(0, col - 600), col + 300));
+            } catch (z) {}
+          });
           [3000, 10000].forEach(function (ms) {
             setTimeout(function () {
               var b = document.body;
