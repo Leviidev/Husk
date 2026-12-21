@@ -161,6 +161,30 @@ final class WebAppRuntime: NSObject {
         window.addEventListener('error', function (e) { try { window.webkit.messageHandlers.huskLog.postMessage('error: ' + e.message + ' at ' + (e.filename || '') + ':' + (e.lineno || 0) + ':' + (e.colno || 0) + ' ' + (e.error && e.error.stack || '')); } catch (x) {} });
         window.addEventListener('unhandledrejection', function (e) { try { window.webkit.messageHandlers.huskLog.postMessage('unhandled rejection: ' + (e.reason && (e.reason.message || e.reason))); } catch (x) {} });
         """
+        // What the page says went wrong, which is mostly not an uncaught error: console.error and console.warn (where frameworks
+        // report a failed render or a part that would not load), and a script, stylesheet or image that did not load at all.
+        // Then, a few seconds in, whether anything is on the page: a blank page with nothing in the log says which of the two.
+        let console = """
+        (function () {
+          var post = function (s) { try { window.webkit.messageHandlers.huskLog.postMessage(String(s).slice(0, 2000)); } catch (x) {} };
+          var show = function (a) { try { return a instanceof Error ? a.message + ' ' + (a.stack || '') : typeof a === 'object' ? JSON.stringify(a) : String(a); } catch (x) { return String(a); } };
+          ['error', 'warn'].forEach(function (k) {
+            var original = console[k];
+            console[k] = function () { post('console.' + k + ': ' + Array.prototype.map.call(arguments, show).join(' ')); return original.apply(console, arguments); };
+          });
+          window.addEventListener('error', function (e) {
+            var t = e.target;
+            if (t && t !== window && (t.src || t.href)) post('could not load ' + t.tagName.toLowerCase() + ' ' + (t.src || t.href));
+          }, true);
+          [3000, 10000].forEach(function (ms) {
+            setTimeout(function () {
+              var b = document.body;
+              post('after ' + ms / 1000 + ' s: ' + document.readyState + ', ' + (b ? b.getElementsByTagName('*').length : 0) + ' elements, '
+                + document.querySelectorAll('.hydrated').length + ' hydrated, text: ' + (b ? b.innerText.replace(/\\s+/g, ' ').slice(0, 160) : ''));
+            }, ms);
+          });
+        })();
+        """
         // Window properties Chromium lets a page replace and WebKit does not (assigning one throws in strict code).
         let replaceable = """
         ['speechSynthesis'].forEach(function (k) { try { var v = window[k]; Object.defineProperty(window, k, { value: v, writable: true, configurable: true }); } catch (x) {} });
@@ -170,7 +194,7 @@ final class WebAppRuntime: NSObject {
         let androidLike = """
         Document.prototype.hasFocus = function () { return !this.hidden; };
         """
-        return errors + replaceable + androidLike + bootScriptForKind()
+        return errors + console + replaceable + androidLike + bootScriptForKind()
     }
 
     private func bootScriptForKind() -> String {
@@ -534,6 +558,9 @@ extension WebAppRuntime: WKUIDelegate, WKNavigationDelegate {
                              decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
         MainActor.assumeIsolated {
             guard let url = navigationAction.request.url, let scheme = url.scheme?.lowercased() else { decisionHandler(.allow); return }
+            if navigationAction.targetFrame?.isMainFrame != false {
+                HuskLog.log("web", "page going to \(url.absoluteString.prefix(200)) (\(Self.navigationName(navigationAction.navigationType)))")
+            }
             let ours = scheme == kind.scheme || scheme == "about" || scheme == "blob" || scheme == "data"
             let web = scheme == "http" || scheme == "https"
             if ours || (web && navigationAction.targetFrame?.isMainFrame == false) || (web && navigationAction.navigationType == .other) {
@@ -545,6 +572,18 @@ extension WebAppRuntime: WKUIDelegate, WKNavigationDelegate {
             } else {
                 openExternal(url); decisionHandler(.cancel)
             }
+        }
+    }
+
+    private static func navigationName(_ type: WKNavigationType) -> String {
+        switch type {
+        case .linkActivated: return "a link"
+        case .formSubmitted: return "a form"
+        case .backForward: return "back or forward"
+        case .reload: return "a reload"
+        case .formResubmitted: return "a form again"
+        case .other: return "the page or Husk"
+        @unknown default: return "other"
         }
     }
 
