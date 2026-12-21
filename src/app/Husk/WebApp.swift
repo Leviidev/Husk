@@ -182,6 +182,14 @@ final class WebAppRuntime: NSObject {
             var stack = String(new Error().stack || '');
             post('navigating to ' + (e.destination && e.destination.url) + '; stack: ' + stack.split('\\n').slice(0, 10).join(' | '));
             var m = stack.match(/([a-z]+:\\/\\/[^\\s()@]+\\.(?:js|html?)):(\\d+):(\\d+)/);
+            // A page sent to about:blank on purpose (a check that passes on Android and not here) has the reason in its own
+            // code: the page's scripts, inline ones included (a Twine story's is), around each mention of about:blank.
+            if (String(e.destination && e.destination.url).indexOf('about:blank') === 0) {
+              Array.prototype.forEach.call(document.querySelectorAll('script'), function (sc) {
+                var t = sc.textContent || '', i = t.indexOf('about:blank'), n = 0;
+                while (i >= 0 && n++ < 3) { post('page code mentioning about:blank (' + (sc.type || 'script') + '): ' + t.slice(Math.max(0, i - 700), i + 200)); i = t.indexOf('about:blank', i + 1); }
+              });
+            }
             if (!m) return;
             try {
               var x = new XMLHttpRequest(); x.open('GET', m[1], false); x.send();
@@ -573,6 +581,13 @@ extension WebAppRuntime: WKUIDelegate, WKNavigationDelegate {
             guard let url = navigationAction.request.url, let scheme = url.scheme?.lowercased() else { decisionHandler(.allow); return }
             if navigationAction.targetFrame?.isMainFrame != false {
                 HuskLog.log("web", "page going to \(url.absoluteString.prefix(200)) (\(Self.navigationName(navigationAction.navigationType)))")
+            }
+            // A page of the app's own sending itself to about:blank: a check in the game that passes on Android and not here (a
+            // Twine game did, three seconds in, from its own story script). Android would never get there, so the page stays.
+            if scheme == "about", url.absoluteString.hasPrefix("about:blank"), navigationAction.targetFrame?.isMainFrame == true,
+               webView.url?.scheme?.lowercased() == kind.scheme {
+                HuskLog.log("web", "\(package): kept the page instead of going to about:blank")
+                decisionHandler(.cancel); return
             }
             let ours = scheme == kind.scheme || scheme == "about" || scheme == "blob" || scheme == "data"
             let web = scheme == "http" || scheme == "https"
