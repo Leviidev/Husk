@@ -147,6 +147,22 @@ struct AppDiagnosis: Identifiable, Equatable {
                                 detail: "It stopped with \(signal). The report has the full log of the run.", evidence: head)
         }
 
+        // Python (Ren'Py games, Kivy apps) exits with 1 after an exception nothing caught: the exit comes from its interpreter, and
+        // the exception is in the log above it. Ren'Py's own report ("Full traceback:") names the one that mattered; what follows it
+        // may only be a failure to show that report.
+        if let end = lines.lastIndex(where: { $0.contains("bionic: exit(") && !$0.contains("exit(0)") }),
+           lines[end...].contains(where: { $0.contains(" Py_RunMain+") || $0.contains(" PyRun_") }),
+           let start = lines[..<end].lastIndex(where: { $0.contains("python: Full traceback:") })
+                    ?? lines[..<end].lastIndex(where: { $0.contains("python: Traceback (most recent call last)") }),
+           let error = lines[(start + 1)..<end].first(where: { l in
+               guard let r = l.range(of: "python: ") else { return false }
+               return l[r.upperBound...].first.map { !$0.isWhitespace } ?? false
+           }), let r = error.range(of: "python: ") {
+            return AppDiagnosis(kind: .nativeCrash, title: "The app crashed",
+                                detail: "Its Python code stopped with an error: \(error[r.upperBound...].prefix(220))",
+                                evidence: error)
+        }
+
         // The app ended itself from native code: protection that found it is not on a certified phone, most of the time
         if let l = lines.last(where: { $0.contains("bionic: exit(") && $0.contains("called from") }),
            let code = l.range(of: "exit\\((\\d+)\\)", options: .regularExpression).map({ String(l[$0]) }), code != "exit(0)" {
