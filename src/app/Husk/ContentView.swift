@@ -237,6 +237,8 @@ struct ContentView: View {
         .sheet(isPresented: rootSheet($router.showDownloads)) { DownloadsTab() }
         .sheet(isPresented: rootSheet($router.showProfile)) { ProfileView() }
         .sheet(isPresented: rootSheet($router.showImport)) { ImportView() }
+        // A folder's name, asked for from a Library item's long press.
+        .libraryFolderNaming()
         .task { await Account.shared.refresh() }
         // Pictures for the apps here: read the index on launch and whenever the set of apps changes.
         .task(id: showcasePackages) { showcase.refresh(for: showcasePackages) }
