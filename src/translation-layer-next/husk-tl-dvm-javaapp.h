@@ -44,6 +44,8 @@ void tl_javaapp_touch(int phase, int id, float x, float y);    /* surface pixels
 void tl_javaapp_key(int android_keycode, bool down);
 void tl_javaapp_back(void);
 void tl_javaapp_set_paused(bool paused);
+/* An app with its own EGL window waits in each swap until its frame is on the screen (off unless asked for). */
+void tl_javaapp_set_frame_sync(bool on);
 /* The host keyboard's typing, to the focused text field: text, one delete before the cursor, the editor action (return), the
    keyboard closed by the host. */
 void tl_javaapp_text(const char *utf8);

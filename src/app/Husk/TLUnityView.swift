@@ -240,6 +240,11 @@ final class TLUnityUIView: UIView, UIKeyInput {
         statsTimer?.invalidate()
         statsTimer = nil
         if window != nil {
+            if engine == .java {
+                // Read each time the app comes to the screen, before it launches or resumes. Its data folder is inside its own.
+                let id = ((dataDir as NSString).deletingLastPathComponent as NSString).lastPathComponent
+                husk_java_set_frame_sync(TLAppSettings.load(id).frameSync ? 1 : 0)
+            }
             husk_unity_set_paused(false)
             statsTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in self?.updateStats() }
         } else {
