@@ -10,7 +10,7 @@ import UIKit
 /// plus a bridge to native plugins; Android's WebView is Chromium, here it is WebKit, and Husk answers the bridge itself.
 ///
 /// - The APK's web folder (assets/public for Capacitor, assets/www for Cordova) is copied out once and served from a scheme of its
-///   own, one origin per app (capacitor://<package>/), so each app keeps its own storage, cookies and service workers.
+///   own, one origin per app (capacitor://localhost/, in a data store of the app's own), so each app keeps its own storage, cookies and service workers.
 /// - Capacitor: the same native-bridge.js the app ships for Android is injected, with `window.androidBridge` posting to Husk, so
 ///   the app believes it is on Android. Husk declares the plugins it answers (PluginHeaders); every other plugin falls back to its
 ///   web implementation, as it would in a browser.
@@ -48,7 +48,12 @@ final class WebAppRuntime: NSObject {
     let webView: WKWebView
     /// The app asked to close itself (App.exitApp, navigator.app.exitApp, back on the first page).
     var onClose: (() -> Void)?
-    var origin: String { "\(kind.scheme)://\(package.lowercased())" }
+    /// The page's host: localhost, as on Android, where Cordova serves https://localhost and Capacitor http://localhost. Games check
+    /// it -- one that found its package name there sent itself to about:blank three seconds in. Each app has a data store of its own
+    /// for that (iOS 17), so two apps on localhost still keep apart their storage, cookies and saves; before iOS 17 the package name
+    /// is the host, and keeps them apart instead.
+    let host: String
+    var origin: String { "\(kind.scheme)://\(host)" }
 
     private var capacitorListeners: [String: [String]] = [:]       // "Plugin.event" -> callback ids
     private var cordovaChannel: String?                              // CoreAndroid's messageChannel callback
@@ -99,6 +104,12 @@ final class WebAppRuntime: NSObject {
         self.version = version
         self.assets = assets
         let config = WKWebViewConfiguration()
+        if #available(iOS 17.0, macOS 14.0, *), let store = UUID(uuidString: dataDir.lastPathComponent) {
+            config.websiteDataStore = WKWebsiteDataStore(forIdentifier: store)
+            host = "localhost"
+        } else {
+            host = package.lowercased()
+        }
         let controller = WKUserContentController()
         config.userContentController = controller
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
@@ -131,13 +142,15 @@ final class WebAppRuntime: NSObject {
         return obj
     }
 
-    /// The first page: the app's own server when its config names one (a live-reload or remote app), its index.html otherwise.
+    /// The first page: the app's own server when its config names one (a live-reload or remote app), otherwise its index.html, at
+    /// the address Android gives it: Capacitor's server is the root (/), and an app's router has a page for /, not for /index.html
+    /// -- asked for that one, it drew nothing. Cordova loads index.html by name.
     private func load() {
         if kind == .capacitor, let server = config["server"] as? [String: Any], let s = server["url"] as? String, let url = URL(string: s) {
             webView.load(URLRequest(url: url))
             return
         }
-        webView.load(URLRequest(url: URL(string: "\(origin)/index.html")!))
+        webView.load(URLRequest(url: URL(string: kind == .capacitor ? "\(origin)/" : "\(origin)/index.html")!))
     }
 
     // MARK: the bridge script
