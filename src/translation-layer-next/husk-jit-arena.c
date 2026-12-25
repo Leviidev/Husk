@@ -60,7 +60,7 @@ bool husk_jit_arena_open_region(uint8_t *rw, uint8_t *rx, size_t size, size_t ce
 #if defined(__APPLE__)
 typedef struct { uint8_t *rw_addr, *rx_addr; size_t size; } arena_dual_mapping;
 
-#if TARGET_OS_OSX
+#if TARGET_OS_OSX || TARGET_OS_SIMULATOR
 /* A Mac: read+execute pages plus a writable alias of them, the layout StikDebug's region has on the
  * phone. Needs a process without the hardened runtime (as Husk's Mac tools are); MAP_JIT is not used
  * because a MAP_JIT region cannot be vm_remap'd and the phone has no MAP_JIT either. */
@@ -82,7 +82,7 @@ static bool open_mac(size_t bytes, uint8_t **rw, uint8_t **rx, char *err, size_t
 bool husk_jit_arena_open(size_t region_bytes, size_t ceiling_bytes, char *err, size_t errlen)
 {
     if (husk_jit_arena_is_open()) return true;
-#if defined(__APPLE__) && !TARGET_OS_OSX
+#if defined(__APPLE__) && !TARGET_OS_OSX && !TARGET_OS_SIMULATOR
     (void)region_bytes;
     arena_dual_mapping *(*get)(void) = (arena_dual_mapping *(*)(void))dlsym(RTLD_DEFAULT, "husk_ios_jit_get_mapping");
     arena_dual_mapping *m = get ? get() : NULL;
