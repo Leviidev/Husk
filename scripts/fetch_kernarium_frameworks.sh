@@ -70,7 +70,8 @@ entries, offset = {}, 0
 while directory[offset:offset + 4] == b"PK\x01\x02":
     fields = struct.unpack("<IHHHHHHIIIHHHHHII", directory[offset:offset + 46])
     name = directory[offset + 46:offset + 46 + fields[10]].decode()
-    entries[name] = dict(method=fields[4], compressed=fields[8], size=fields[9], offset=fields[16])
+    entries[name] = dict(method=fields[4], compressed=fields[8], size=fields[9], offset=fields[16],
+                         mode=fields[15] >> 16)
     offset += 46 + fields[10] + fields[11] + fields[12]
 
 if os.environ.get("LISTING"):
@@ -97,6 +98,7 @@ for name, entry in entries.items():
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as file:
         file.write(raw)
+    os.chmod(path, (entry["mode"] & 0o777) or 0o644)
     written += len(raw)
     print("  %-52s %9d bytes" % (relative, len(raw)))
 print("fetched %d bytes" % written)
