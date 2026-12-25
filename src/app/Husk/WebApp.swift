@@ -10,7 +10,7 @@ import UIKit
 /// plus a bridge to native plugins; Android's WebView is Chromium, here it is WebKit, and Husk answers the bridge itself.
 ///
 /// - The APK's web folder (assets/public for Capacitor, assets/www for Cordova) is copied out once and served from a scheme of its
-///   own, one origin per app (capacitor://<package>/), so each app keeps its own storage, cookies and service workers.
+///   own, one origin per app (capacitor://localhost/, in a data store of the app's own), so each app keeps its own storage, cookies and service workers.
 /// - Capacitor: the same native-bridge.js the app ships for Android is injected, with `window.androidBridge` posting to Husk, so
 ///   the app believes it is on Android. Husk declares the plugins it answers (PluginHeaders); every other plugin falls back to its
 ///   web implementation, as it would in a browser.
@@ -48,7 +48,12 @@ final class WebAppRuntime: NSObject {
     let webView: WKWebView
     /// The app asked to close itself (App.exitApp, navigator.app.exitApp, back on the first page).
     var onClose: (() -> Void)?
-    var origin: String { "\(kind.scheme)://\(package.lowercased())" }
+    /// The page's host: localhost, as on Android, where Cordova serves https://localhost and Capacitor http://localhost. Games check
+    /// it -- one that found its package name there sent itself to about:blank three seconds in. Each app has a data store of its own
+    /// for that (iOS 17), so two apps on localhost still keep apart their storage, cookies and saves; before iOS 17 the package name
+    /// is the host, and keeps them apart instead.
+    let host: String
+    var origin: String { "\(kind.scheme)://\(host)" }
 
     private var capacitorListeners: [String: [String]] = [:]       // "Plugin.event" -> callback ids
     private var cordovaChannel: String?                              // CoreAndroid's messageChannel callback
@@ -99,6 +104,12 @@ final class WebAppRuntime: NSObject {
         self.version = version
         self.assets = assets
         let config = WKWebViewConfiguration()
+        if #available(iOS 17.0, macOS 14.0, *), let store = UUID(uuidString: dataDir.lastPathComponent) {
+            config.websiteDataStore = WKWebsiteDataStore(forIdentifier: store)
+            host = "localhost"
+        } else {
+            host = package.lowercased()
+        }
         let controller = WKUserContentController()
         config.userContentController = controller
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
@@ -131,13 +142,15 @@ final class WebAppRuntime: NSObject {
         return obj
     }
 
-    /// The first page: the app's own server when its config names one (a live-reload or remote app), its index.html otherwise.
+    /// The first page: the app's own server when its config names one (a live-reload or remote app), otherwise its index.html, at
+    /// the address Android gives it: Capacitor's server is the root (/), and an app's router has a page for /, not for /index.html
+    /// -- asked for that one, it drew nothing. Cordova loads index.html by name.
     private func load() {
         if kind == .capacitor, let server = config["server"] as? [String: Any], let s = server["url"] as? String, let url = URL(string: s) {
             webView.load(URLRequest(url: url))
             return
         }
-        webView.load(URLRequest(url: URL(string: "\(origin)/index.html")!))
+        webView.load(URLRequest(url: URL(string: kind == .capacitor ? "\(origin)/" : "\(origin)/index.html")!))
     }
 
     // MARK: the bridge script
@@ -148,6 +161,51 @@ final class WebAppRuntime: NSObject {
         window.addEventListener('error', function (e) { try { window.webkit.messageHandlers.huskLog.postMessage('error: ' + e.message + ' at ' + (e.filename || '') + ':' + (e.lineno || 0) + ':' + (e.colno || 0) + ' ' + (e.error && e.error.stack || '')); } catch (x) {} });
         window.addEventListener('unhandledrejection', function (e) { try { window.webkit.messageHandlers.huskLog.postMessage('unhandled rejection: ' + (e.reason && (e.reason.message || e.reason))); } catch (x) {} });
         """
+        // What the page says went wrong, which is mostly not an uncaught error: console.error and console.warn (where frameworks
+        // report a failed render or a part that would not load), and a script, stylesheet or image that did not load at all.
+        // Then, a few seconds in, whether anything is on the page: a blank page with nothing in the log says which of the two.
+        let console = """
+        (function () {
+          var post = function (s) { try { window.webkit.messageHandlers.huskLog.postMessage(String(s).slice(0, 2000)); } catch (x) {} };
+          var show = function (a) { try { return a instanceof Error ? a.message + ' ' + (a.stack || '') : typeof a === 'object' ? JSON.stringify(a) : String(a); } catch (x) { return String(a); } };
+          ['error', 'warn'].forEach(function (k) {
+            var original = console[k];
+            console[k] = function () { post('console.' + k + ': ' + Array.prototype.map.call(arguments, show).join(' ')); return original.apply(console, arguments); };
+          });
+          window.addEventListener('error', function (e) {
+            var t = e.target;
+            if (t && t !== window && (t.src || t.href)) post('could not load ' + t.tagName.toLowerCase() + ' ' + (t.src || t.href));
+          }, true);
+          // A page that sends itself somewhere: the script that asked, while it is still on the stack (the Navigation API's event
+          // fires inside location.href = ...), and the code around that line, read from the app's own file.
+          if (window.navigation && navigation.addEventListener) navigation.addEventListener('navigate', function (e) {
+            var stack = String(new Error().stack || '');
+            post('navigating to ' + (e.destination && e.destination.url) + '; stack: ' + stack.split('\\n').slice(0, 10).join(' | '));
+            var m = stack.match(/([a-z]+:\\/\\/[^\\s()@]+\\.(?:js|html?)):(\\d+):(\\d+)/);
+            // A page sent to about:blank on purpose (a check that passes on Android and not here) has the reason in its own
+            // code: the page's scripts, inline ones included (a Twine story's is), around each mention of about:blank.
+            if (String(e.destination && e.destination.url).indexOf('about:blank') === 0) {
+              Array.prototype.forEach.call(document.querySelectorAll('script'), function (sc) {
+                var t = sc.textContent || '', i = t.indexOf('about:blank'), n = 0;
+                while (i >= 0 && n++ < 3) { post('page code mentioning about:blank (' + (sc.type || 'script') + '): ' + t.slice(Math.max(0, i - 700), i + 200)); i = t.indexOf('about:blank', i + 1); }
+              });
+            }
+            if (!m) return;
+            try {
+              var x = new XMLHttpRequest(); x.open('GET', m[1], false); x.send();
+              var line = x.responseText.split('\\n')[+m[2] - 1] || '', col = +m[3];
+              post('the code at ' + m[1] + ':' + m[2] + ':' + col + ': ' + line.slice(Math.max(0, col - 600), col + 300));
+            } catch (z) {}
+          });
+          [3000, 10000].forEach(function (ms) {
+            setTimeout(function () {
+              var b = document.body;
+              post('after ' + ms / 1000 + ' s: ' + document.readyState + ', ' + (b ? b.getElementsByTagName('*').length : 0) + ' elements, '
+                + document.querySelectorAll('.hydrated').length + ' hydrated, text: ' + (b ? b.innerText.replace(/\\s+/g, ' ').slice(0, 160) : ''));
+            }, ms);
+          });
+        })();
+        """
         // Window properties Chromium lets a page replace and WebKit does not (assigning one throws in strict code).
         let replaceable = """
         ['speechSynthesis'].forEach(function (k) { try { var v = window[k]; Object.defineProperty(window, k, { value: v, writable: true, configurable: true }); } catch (x) {} });
@@ -157,7 +215,7 @@ final class WebAppRuntime: NSObject {
         let androidLike = """
         Document.prototype.hasFocus = function () { return !this.hidden; };
         """
-        return errors + replaceable + androidLike + bootScriptForKind()
+        return errors + console + replaceable + androidLike + bootScriptForKind()
     }
 
     private func bootScriptForKind() -> String {
@@ -521,6 +579,16 @@ extension WebAppRuntime: WKUIDelegate, WKNavigationDelegate {
                              decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
         MainActor.assumeIsolated {
             guard let url = navigationAction.request.url, let scheme = url.scheme?.lowercased() else { decisionHandler(.allow); return }
+            if navigationAction.targetFrame?.isMainFrame != false {
+                HuskLog.log("web", "page going to \(url.absoluteString.prefix(200)) (\(Self.navigationName(navigationAction.navigationType)))")
+            }
+            // A page of the app's own sending itself to about:blank: a check in the game that passes on Android and not here (a
+            // Twine game did, three seconds in, from its own story script). Android would never get there, so the page stays.
+            if scheme == "about", url.absoluteString.hasPrefix("about:blank"), navigationAction.targetFrame?.isMainFrame == true,
+               webView.url?.scheme?.lowercased() == kind.scheme {
+                HuskLog.log("web", "\(package): kept the page instead of going to about:blank")
+                decisionHandler(.cancel); return
+            }
             let ours = scheme == kind.scheme || scheme == "about" || scheme == "blob" || scheme == "data"
             let web = scheme == "http" || scheme == "https"
             if ours || (web && navigationAction.targetFrame?.isMainFrame == false) || (web && navigationAction.navigationType == .other) {
@@ -532,6 +600,18 @@ extension WebAppRuntime: WKUIDelegate, WKNavigationDelegate {
             } else {
                 openExternal(url); decisionHandler(.cancel)
             }
+        }
+    }
+
+    private static func navigationName(_ type: WKNavigationType) -> String {
+        switch type {
+        case .linkActivated: return "a link"
+        case .formSubmitted: return "a form"
+        case .backForward: return "back or forward"
+        case .reload: return "a reload"
+        case .formResubmitted: return "a form again"
+        case .other: return "the page or Husk"
+        @unknown default: return "other"
         }
     }
 
