@@ -210,6 +210,10 @@ struct GamePage: View {
     @State private var preparing: String?
     @State private var prepareFailed: String?
     @State private var confirmQuit = false
+    /// Sign in with Google first, for a game that saves online with Play Games (asked once per run of Husk)
+    @State private var confirmOnlineSignIn = false
+    @State private var onlineSignIn = false
+    @State private var askedOnlineSignIn = false
 
     private var runs: Bool { app.report?.canRun == true }
 
@@ -300,6 +304,9 @@ struct GamePage: View {
                     else if loadedNow { Text("\(app.label) has been started in this run of Husk. Close Husk and open it again to restore saves.") }
                     else { Text("A backup is a .zip of everything \(app.label) has saved in Husk, to keep in Files or move to another device.") }
                 }
+
+                OnlineSavesSection(app: app)
+                GameUpdateSection(app: app)
             }
 
             Section("About") {
@@ -349,6 +356,16 @@ struct GamePage: View {
         } message: {
             Text(prepareFailed ?? "")
         }
+        .confirmationDialog(onlineSignInTitle, isPresented: $confirmOnlineSignIn, titleVisibility: .visible) {
+            Button("Sign In with Google") { onlineSignIn = true }
+            Button(onlineSignInDecline) {
+                PlayGamesSignIn.declinedSignIn(app)
+                play()
+            }
+        } message: {
+            Text(onlineSignInMessage)
+        }
+        .sheet(isPresented: $onlineSignIn) { GoogleSignInSheet() }
         .confirmationDialog("Close Husk?", isPresented: $confirmQuit, titleVisibility: .visible) {
             Button("Close Husk") {
                 Router.shared.switchTo(app.id)
@@ -368,8 +385,30 @@ struct GamePage: View {
         }
     }
 
+    /// The sign-in offer's words: for a game known to save online under its Play Games player, and for one that only declares
+    /// Play Games in its manifest (it may, Husk does not know).
+    private var onlineSignInTitle: String {
+        PlayGamesSignIn.savesOnline(app) ? "Sign in with Google for online saves?" : "Sign in with Google for Play Games?"
+    }
+    private var onlineSignInDecline: String {
+        PlayGamesSignIn.savesOnline(app) ? "Play Without Online Saves" : "Play Without Signing In"
+    }
+    private var onlineSignInMessage: String {
+        PlayGamesSignIn.savesOnline(app)
+            ? "\(app.label) keeps its online saves under your Google Play Games player. Sign in with the Google account you play it with on Android, and the game's Load Online finds your progress."
+            : "\(app.label) uses Google Play Games. If it keeps progress online under your Play Games player, sign in with the Google account you play it with on Android before you start, so it finds that progress. You can also sign in later, under Online Saves on this page."
+    }
+
     /// Play: the same sequence a home-screen icon runs, so both doors prepare alike.
     private func play() {
+        // A game whose progress lives on its own server under its Play Games player: without a Google account it would start
+        // a new game, and its online save could then be overwritten. Asked once per run of Husk.
+        // So may any game that declares Play Games: it is asked once, and not again after "Play Without Signing In".
+        if !askedOnlineSignIn, PlayGamesSignIn.offersSignIn(app) {
+            askedOnlineSignIn = true
+            confirmOnlineSignIn = true
+            return
+        }
         guard preparing == nil else { return }
         TLAppStartup.play(app,
                           progress: { preparing = $0 },
