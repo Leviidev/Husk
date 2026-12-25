@@ -556,6 +556,7 @@ void husk_java_set_insets(int left, int top, int right, int bottom, int keyboard
     if (java_running()) tl_javaapp_set_insets(left, top, right, bottom, keyboard);
 }
 void husk_java_set_night_mode(int night) { g_java_night = night != 0; }
+void husk_java_set_frame_sync(int on) { tl_javaapp_set_frame_sync(on != 0); }
 void husk_java_insert_text(const char *utf8) { if (java_running()) tl_javaapp_text(utf8); }
 void husk_java_delete_backward(void) { if (java_running()) tl_javaapp_text_delete(); }
 void husk_java_text_action(void) { if (java_running()) tl_javaapp_text_action(); }

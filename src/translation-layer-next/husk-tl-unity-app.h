@@ -79,6 +79,8 @@ void husk_java_set_host(void (*keyboard)(int show, int input_type, int ime_optio
 void husk_java_set_insets(int left, int top, int right, int bottom, int keyboard);
 /* The phone is in dark mode (before the launch): the app's configuration says night. */
 void husk_java_set_night_mode(int night);
+/* An app that draws in its own window (SDL, so Ren'Py) waits for each frame to be shown before it draws the next; any time. */
+void husk_java_set_frame_sync(int on);
 void husk_java_insert_text(const char *utf8);
 void husk_java_delete_backward(void);
 void husk_java_text_action(void);
