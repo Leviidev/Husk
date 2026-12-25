@@ -119,7 +119,7 @@ static bool grant_self(size_t host_bytes, char *err, size_t errlen)
 }
 #endif
 
-#if defined(__APPLE__) && !TARGET_OS_OSX
+#if defined(__APPLE__) && !TARGET_OS_OSX && !TARGET_OS_SIMULATOR
 /* The loader retargets code at the writable view with adrp (+-4 GiB). A region whose writable alias the kernel placed anywhere
  * (VM_FLAGS_ANYWHERE: hundreds of GiB away on iOS 27) gets a second alias of the same pages next to the executable view: a local
  * vm_remap, which needs no debugger. Free addresses after the region, then before it, in 16 MiB steps out to 2 GiB. */
