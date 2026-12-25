@@ -40,7 +40,7 @@ static NSString *huskFrameworkPath(void) {
     for (NSString *name in names) {
         NSString *path = [[frameworks stringByAppendingPathComponent:[name stringByAppendingPathExtension:@"framework"]]
             stringByAppendingPathComponent:name];
-        if ([files isExecutableFileAtPath:path]) return path;
+        if ([files fileExistsAtPath:path]) return path;
     }
     return nil;
 }
