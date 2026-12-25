@@ -49,7 +49,7 @@ NSString *HuskKernariumSelect(void) {
     if (huskApi) return nil;
     NSString *path = huskFrameworkPath();
     if (!path) return @"this build carries no Kernarium runtime framework";
-    void *handle = dlopen(path.fileSystemRepresentation, RTLD_NOW | RTLD_LOCAL);
+    void *handle = dlopen(path.fileSystemRepresentation, RTLD_NOW | RTLD_GLOBAL);
     if (!handle) {
         const char *why = dlerror();
         return [NSString stringWithFormat:@"dlopen of %@ failed: %s", path.lastPathComponent,
