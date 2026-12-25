@@ -534,9 +534,10 @@ NAT(Linux_getpwuid)
         L(dvm_new_string_utf8("u0_a100")), I(uid), I(uid),
         L(dvm_new_string_utf8("/data")), L(dvm_new_string_utf8("/system/bin/sh"))
     };
-    *ret = L(platform_record("android/system/StructPasswd",
-                             "(Ljava/lang/String;IILjava/lang/String;Ljava/lang/String;)V", args));
-    return *ret != NULL;
+    jobj *record = platform_record("android/system/StructPasswd",
+                                   "(Ljava/lang/String;IILjava/lang/String;Ljava/lang/String;)V", args);
+    *ret = L(record);
+    return record != NULL;
 }
 NAT(Linux_uname)
 {
@@ -546,10 +547,11 @@ NAT(Linux_uname)
         L(dvm_new_string_utf8("6.1")), L(dvm_new_string_utf8("#1")),
         L(dvm_new_string_utf8("aarch64"))
     };
-    *ret = L(platform_record("android/system/StructUtsname",
-                             "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
-                             args));
-    return *ret != NULL;
+    jobj *record = platform_record("android/system/StructUtsname",
+                                   "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                                   args);
+    *ret = L(record);
+    return record != NULL;
 }
 
 /* System initializes these ICU properties even when libicu_jni is unavailable. */
