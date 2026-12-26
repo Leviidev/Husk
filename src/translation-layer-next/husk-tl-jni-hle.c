@@ -292,6 +292,11 @@ static void SP_contains(tl_jcall *c)
 
 /* ----------------------------------------------------- package information */
 
+#define MAX_GUEST_PKGS 64
+struct guest_pkg { char pkg[128], apk[1024], version_name[64]; int version_code; };
+static struct guest_pkg g_pkgs[MAX_GUEST_PKGS];
+static int g_npkgs, g_pkgs_ready;
+
 static void scan_guest_packages(void);
 static jobj *make_package_info(const char *pkg, const char *apk, const char *ver, int code);
 static jobj *make_app_info(const char *pkg, const char *apk);
@@ -412,11 +417,6 @@ static void read_manifest_version(const char *apk)
  * Other translation-layer APKs next to this one (Documents/TranslationLayer/<id>/package.txt). A loader
  * (Bunny, Geode) asks PackageManager for them; each session used to answer only itself.
  */
-#define MAX_GUEST_PKGS 64
-struct guest_pkg { char pkg[128], apk[1024], version_name[64]; int version_code; };
-static struct guest_pkg g_pkgs[MAX_GUEST_PKGS];
-static int g_npkgs, g_pkgs_ready;
-
 static int is_apk_name(const char *n)
 {
     size_t l = strlen(n);
