@@ -190,6 +190,75 @@ static void near_alias(void)
     tl_log_line("xmem: the writable view is %td MiB from the executable one and no address near it is free", d >> 20);
 }
 
+/* What tl_xmem_reserve_view() set aside right after the region, and still holds. */
+static vm_address_t g_view_hold;
+static size_t g_view_hold_len;
+
+static void release_view_hold(void)
+{
+    if (!g_view_hold) return;
+    vm_deallocate(mach_task_self(), g_view_hold, g_view_hold_len);
+    g_view_hold = 0; g_view_hold_len = 0;
+}
+
+/*
+ * Called as soon as the region exists, before the game maps anything. The kernel fills the lowest hole first, for every
+ * mapping in the process, and the pocket the region sits in is that hole: on an iPhone 17 (iOS 27.3) Minecraft's whole APK,
+ * mapped read-only at start-up, took the 363 MiB after the region, and the writable view had nowhere left to go within adrp's
+ * reach. So everything free right after the region, up to as much again as the region, is held here (lazily backed: no
+ * memory) for the view; view_over_hold() then puts the view over it. Nothing is done when the kernel already put the
+ * region's own writable view beside it.
+ */
+void tl_xmem_reserve_view(void)
+{
+    tl_dual_mapping *m = tl_find_stikdebug_prewarmed();
+    if (g_view_hold || !m || !m->rw_addr || !m->rx_addr || !m->size) return;
+    ptrdiff_t reach = ((ptrdiff_t)4 << 30) - (ptrdiff_t)m->size - ((ptrdiff_t)16 << 20);
+    ptrdiff_t d = (ptrdiff_t)(m->rw_addr - m->rx_addr);
+    if (d < reach && d > -reach) return;
+    vm_address_t start = (vm_address_t)m->rx_addr + m->size;
+    for (size_t len = m->size; len >= ((size_t)16 << 20); len -= (size_t)16 << 20) {
+        vm_address_t at = start;
+        if (vm_allocate(mach_task_self(), &at, len, VM_FLAGS_FIXED) == KERN_SUCCESS) {
+            g_view_hold = at; g_view_hold_len = len;
+            tl_log_line("xmem: %zu MiB free after the region are held for its writable view", len >> 20);
+            return;
+        }
+    }
+    tl_log_line("xmem: nothing is free after the region to hold for its writable view");
+}
+
+/*
+ * The writable view, over what was held for it. The view can only be as long as what was held, which is what was free right
+ * after the region when it was made (464 MiB on an iPhone 17 with iOS 27.3: enough for Minecraft, whose image is 327 MiB).
+ * The region's own top cannot add to that: pages of the debugger's region, once given back, do not take a remap again
+ * (measured), so the region is left whole. Nothing is done when the first search already found as much.
+ */
+static void view_over_hold(tl_dual_mapping *m)
+{
+    size_t whole = m->size;
+    if (g_view_hold != (vm_address_t)m->rx_addr + whole || g_view_hold_len <= g_x.size) { release_view_hold(); return; }
+    size_t view = g_view_hold_len < whole ? g_view_hold_len : whole;
+    if (g_x.rw != m->rw_addr) vm_deallocate(mach_task_self(), (vm_address_t)g_x.rw, g_x.size);   /* the lesser view found elsewhere goes */
+    task_t me = mach_task_self();
+    vm_prot_t cur, max;
+    vm_address_t at = g_view_hold;
+    /* The kernel fills the lowest hole first, for every thread, so what was held is given back and the view mapped there in
+     * the next call, with nothing logged in between. */
+    vm_deallocate(me, g_view_hold, g_view_hold_len);
+    g_view_hold = 0; g_view_hold_len = 0;
+    kern_return_t kr = vm_remap(me, &at, view, 0, VM_FLAGS_FIXED, me, (vm_address_t)m->rx_addr, FALSE, &cur, &max, VM_INHERIT_NONE);
+    if (kr == KERN_SUCCESS) kr = vm_protect(me, at, view, FALSE, VM_PROT_READ | VM_PROT_WRITE);
+    if (kr == KERN_SUCCESS) {
+        tl_log_line("xmem: the writable view is the %zu MiB held after the region, %td MiB from it", view >> 20, (ptrdiff_t)(at - (vm_address_t)m->rx_addr) >> 20);
+        g_x.rw = (uint8_t *)at; g_x.size = view;
+        return;
+    }
+    tl_log_line("xmem: the %zu MiB held after the region could not be made its writable view (%d)", view >> 20, (int)kr);
+    g_x.rx = m->rx_addr; g_x.rw = m->rw_addr; g_x.size = whole;
+    near_alias();
+}
+
 /* The phone: StikDebug's region if a debugger granted one, otherwise one the process makes for itself where the device allows that (before TXM). */
 static bool open_platform(size_t host_bytes, char *err, size_t errlen)
 {
@@ -200,6 +269,7 @@ static bool open_platform(size_t host_bytes, char *err, size_t errlen)
         g_x.size = m->size;
         g_x.shared = true;
         near_alias();
+        view_over_hold(m);
         return true;
     }
     /* From iOS 26 the Trusted Execution Monitor decides what may execute, and an attempt to run unblessed memory can end the process rather than fail. Only a debugger

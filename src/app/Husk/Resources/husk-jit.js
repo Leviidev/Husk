@@ -15,19 +15,54 @@ const legacyCommands = {
 let tid, x0, x1, x16, pc;
 
 let detached = false;
+let askingTid = null;   /* the thread whose brk asked for the region: the only one whose failed call may be skipped */
 let pid = get_pid();
 log(`pid = ${pid}`);
 let attachResponse = send_command(`vAttach;${pid.toString(16)}`);
 log(`attach_response = ${attachResponse}`);
-    
+
+// A brk this script does not know, met again and again at the same pc, would keep it
+// and Husk waiting on each other for good. After thirty, the debugger lets go, and
+// Husk's own trap handler answers the brk.
+let lastSkipPc = -1;
+let skipStreak = 0;
+
 let totalBreakpoints = 0;
 while (!detached) {
     totalBreakpoints++;
     log(`Handling breakpoint ${totalBreakpoints}`);
-    
+
     let brkResponse = send_command(`c`);
     log(`brkResponse = ${brkResponse}`);
-    
+
+    if (brkResponse === null || brkResponse.length === 0) {
+        log(`Empty stop reply -- detaching`);
+        JIT26Detach();
+        break;
+    }
+    if (brkResponse[0] === 'X' || brkResponse[0] === 'W') {
+        log(`Process exited: ${brkResponse}`);
+        detached = true;
+        break;
+    }
+    let sigMatch = /^T([0-9a-fA-F]{2})/.exec(brkResponse);
+    if (sigMatch && parseInt(sigMatch[1], 16) !== 5) {
+        // Not a brk. On the thread that is asking for the region, it is an exception inside that code -- the selftest,
+        // calling code on pages that were not made executable. Skip that call with x0 = 0, and Husk sees a failed try and
+        // goes on; detaching here would hand the fault back and kill it. On any other thread it is a crash of its own:
+        // leave it alone and let go.
+        log(`Stop is not a SIGTRAP brk (signal 0x${sigMatch[1]}): ${brkResponse}`);
+        let tmp = /thread:(?<tid>[0-9a-f]+);/.exec(brkResponse), tlr = /1e:(?<reg>[0-9a-f]{16});/.exec(brkResponse);   /* 1e: x30 */
+        if (tmp && tlr && askingTid === tmp.groups['tid']) {
+            log(`Skipping the call on the asking thread`);
+            send_command(`P0=${numberToLittleEndianHexString(0n)};thread:${askingTid};`);
+            send_command(`P20=${numberToLittleEndianHexString(littleEndianHexStringToNumber(tlr.groups['reg']))};thread:${askingTid};`);
+            continue;
+        }
+        JIT26Detach();
+        break;
+    }
+
     let tmpMatch = /T[0-9a-f]+thread:(?<tid>[0-9a-f]+);/.exec(brkResponse);
     tid = tmpMatch ? tmpMatch.groups['tid'] : null;
     tmpMatch = /20:(?<reg>[0-9a-f]{16});/.exec(brkResponse);
@@ -40,7 +75,7 @@ while (!detached) {
     }
     pc = littleEndianHexStringToNumber(pc);
     x16 = littleEndianHexStringToNumber(x16);
-    
+
     let instructionResponse = send_command(`m${pc.toString(16)},4`);
     log(`instruction at pc: ${instructionResponse}`);
     let instrU32 = littleEndianHexToU32(instructionResponse);
@@ -58,17 +93,29 @@ while (!detached) {
         }
         x0 = littleEndianHexStringToNumber(x0);
         x1 = littleEndianHexStringToNumber(x1);
-        
+
         // jump over brk
         let pcPlus4 = numberToLittleEndianHexString(pc + 4n);
         let pcPlus4Response = send_command(`P20=${pcPlus4};thread:${tid};`);
         log(`pcPlus4Response = ${pcPlus4Response}`);
-        
+
         // dispatch brk-immediate command
         const command = legacyCommands[brkImmediate];
         command(brkResponse);
     } else {
         log(`Skipping breakpoint: brk immediate 0x${brkImmediate.toString(16)} was not handled by this script. You could add it by evaluating legacyCommands[0x${brkImmediate.toString(16)}] = yourFunction;`);
+        if (pc === lastSkipPc) {
+            skipStreak++;
+        } else {
+            lastSkipPc = pc;
+            skipStreak = 1;
+        }
+        if (skipStreak >= 30) {
+            log(`Stuck at pc 0x${pc.toString(16)} for ${skipStreak} stops: the brk is not being serviced. `
+                + `Letting go, so that Husk's own trap handler answers it.`);
+            JIT26Detach();
+            break;
+        }
         continue;
     }
 }
@@ -115,6 +162,7 @@ function JIT26HandleBrk0xf00d(brkResponse) {
         return;
     }
     log(`Invoking command ${x16.toString(16)}`);
+    if (x16 === 1n) askingTid = tid;
     command(brkResponse);
 }
 

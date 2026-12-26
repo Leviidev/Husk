@@ -288,9 +288,11 @@ targets:
           - "$(inherited)"
           - "@executable_path/../../Frameworks"
     dependencies:
-      # StikJIT 1.9.0 (MPL-2.0, with idevice under MIT), from
-      # github.com/StikDebug/StikJIT/releases/tag/1.9.0, unmodified. Linked
-      # here and embedded by the app target's Embed StikJIT.
+      # StikJIT 1.9.0 (MPL-2.0, with idevice under MIT), from github.com/StikDebug/StikJIT,
+      # built from tag 1.9.0 with patches/stikjit-full-page-address.patch: the release builds
+      # write 9 hex digits of each page's address in the bless commands, so a region at or above
+      # 0x1000000000 is never made executable (StikDebug/StikJIT#6). Linked here and embedded by
+      # the app target's Embed StikJIT.
       - framework: Frameworks/StikJIT.xcframework
         embed: false
 
