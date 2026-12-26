@@ -42,6 +42,8 @@ struct ContentView: View {
     /// someone turned it off in Settings > Appearance.
     @AppStorage(Springboard.key) private var homeScreen = true
     @ObservedObject private var springboard = SpringboardState.shared
+    /// What is hidden from the Library is hidden from the home screen too, as soon as it is hidden.
+    @ObservedObject private var organizer = LibraryOrganizer.shared
     @State private var needsAccessibleReplica = Self.assistiveNavigationActive
     /// Whether Android's own pill is showing over a guest opened from the home
     /// screen: it holds the keyboard, the console and the way out, so it is put
@@ -237,6 +239,8 @@ struct ContentView: View {
         .sheet(isPresented: rootSheet($router.showDownloads)) { DownloadsTab() }
         .sheet(isPresented: rootSheet($router.showProfile)) { ProfileView() }
         .sheet(isPresented: rootSheet($router.showImport)) { ImportView() }
+        // A folder's name, asked for from a Library item's long press.
+        .libraryFolderNaming()
         .task { await Account.shared.refresh() }
         // Pictures for the apps here: read the index on launch and whenever the set of apps changes.
         .task(id: showcasePackages) { showcase.refresh(for: showcasePackages) }
@@ -356,6 +360,8 @@ struct ContentView: View {
         springboardUp && !booting && !showOnboarding && !showWhatsNew && !confirmAndroid
     }
 
+    /// Hidden apps are left out (Launcher.items). PENDING: the Library's folders are not on the home screen yet -- what is in
+    /// a folder shows as its own icon here -- and neither is the way to the hidden apps.
     private var springboardEntries: [SpringboardEntry] {
         let apps = Launcher.items(store: tlStore, host: host).filter {
             switch $0 {
