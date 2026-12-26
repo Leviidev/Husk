@@ -308,7 +308,8 @@ static void PM_getApplicationInfo(tl_jcall *c)
     scan_guest_packages();
     if (!pkg[0] || !strcmp(pkg, H.pkg)) { c->ret = vl(H.appinfo); return; }
     const struct guest_pkg *g = guest_find(pkg);
-    c->ret = vl(g ? make_app_info(g->pkg, g->apk, g->dir) : NULL);
+    /* unknown: still this app, as getPackageInfo — games probe packages that are not installed */
+    c->ret = vl(g ? make_app_info(g->pkg, g->apk, g->dir) : H.appinfo);
 }
 static void PM_hasSystemFeature(tl_jcall *c)
 {
