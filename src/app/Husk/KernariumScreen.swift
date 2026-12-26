@@ -79,6 +79,8 @@ struct KernariumScreen: View {
                 }
             }
         }
+        // The guest draws edge to edge; the status bar is Husk's, not the guest's.
+        .statusBarHidden(true)
         .onAppear(perform: boot)
         // iOS revokes the GPU within seconds of the app leaving the foreground; the runtime holds
         // the guest's requests until it is back. A hold before there is a guest is harmless.
