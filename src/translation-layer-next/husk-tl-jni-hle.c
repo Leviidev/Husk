@@ -29,7 +29,7 @@
 void tl_http_install(void);
 
 static struct {
-    char pkg[128], apk[1024], data[512], files[600], cache[600], ext_files[700], ext_cache[700], native_lib[64];
+    char pkg[128], apk[1024], host[512], data[512], files[600], cache[600], ext_files[700], ext_cache[700], native_lib[64];
     int width, height;
     float density;
     char version_name[64];
@@ -42,9 +42,19 @@ static jvalue vi(int i) { jvalue v; v.j = 0; v.i = i; return v; }
 static jvalue vz(int z) { jvalue v; v.j = 0; v.z = z != 0; return v; }
 static jvalue vf(float f) { jvalue v; v.j = 0; v.f = f; return v; }
 
+const char *tl_path_resolve(const char *path, char *buf, size_t n);
+
+static const char *host_path(const char *path, char *buf, size_t n)
+{
+    const char *r = tl_path_resolve(path, buf, n);
+    return r ? r : path;
+}
+
 static void mkdirs(const char *path)
 {
-    char tmp[1024]; snprintf(tmp, sizeof(tmp), "%s", path);
+    char mapped[1024], tmp[1024];
+    path = host_path(path, mapped, sizeof(mapped));
+    snprintf(tmp, sizeof(tmp), "%s", path);
     for (char *p = tmp + 1; *p; p++) if (*p == '/') { *p = 0; mkdir(tmp, 0755); *p = '/'; }
     mkdir(tmp, 0755);
 }
@@ -66,6 +76,7 @@ static jobj *new_file(const char *path)
     return f;
 }
 static const char *file_path(const jobj *f) { return S(tl_jni_get_field((jobj *)f, "path", "Ljava/lang/String;").l); }
+static const char *host_file(const jobj *f, char *buf, size_t n) { return host_path(file_path(f), buf, n); }
 
 static void File_init_s(tl_jcall *c) { set_str(c->self, "path", S(c->args[0].l)); }
 static void File_init_fs(tl_jcall *c)
@@ -95,15 +106,15 @@ static void File_getParentFile(tl_jcall *c)
     if (s == p) s[1] = 0; else *s = 0;
     c->ret = vl(new_file(p));
 }
-static void File_exists(tl_jcall *c) { struct stat st; c->ret = vz(stat(file_path(c->self), &st) == 0); }
-static void File_isDirectory(tl_jcall *c) { struct stat st; c->ret = vz(stat(file_path(c->self), &st) == 0 && S_ISDIR(st.st_mode)); }
-static void File_isFile(tl_jcall *c) { struct stat st; c->ret = vz(stat(file_path(c->self), &st) == 0 && S_ISREG(st.st_mode)); }
-static void File_canRead(tl_jcall *c) { c->ret = vz(access(file_path(c->self), R_OK) == 0); }
-static void File_canWrite(tl_jcall *c) { c->ret = vz(access(file_path(c->self), W_OK) == 0); }
-static void File_mkdirs(tl_jcall *c) { mkdirs(file_path(c->self)); struct stat st; c->ret = vz(stat(file_path(c->self), &st) == 0); }
-static void File_mkdir(tl_jcall *c) { c->ret = vz(mkdir(file_path(c->self), 0755) == 0); }
-static void File_delete(tl_jcall *c) { c->ret = vz(unlink(file_path(c->self)) == 0 || rmdir(file_path(c->self)) == 0); }
-static void File_length(tl_jcall *c) { struct stat st; jvalue v; v.j = stat(file_path(c->self), &st) == 0 ? st.st_size : 0; c->ret = v; }
+static void File_exists(tl_jcall *c) { char b[1100]; struct stat st; c->ret = vz(stat(host_file(c->self, b, sizeof(b)), &st) == 0); }
+static void File_isDirectory(tl_jcall *c) { char b[1100]; struct stat st; c->ret = vz(stat(host_file(c->self, b, sizeof(b)), &st) == 0 && S_ISDIR(st.st_mode)); }
+static void File_isFile(tl_jcall *c) { char b[1100]; struct stat st; c->ret = vz(stat(host_file(c->self, b, sizeof(b)), &st) == 0 && S_ISREG(st.st_mode)); }
+static void File_canRead(tl_jcall *c) { char b[1100]; c->ret = vz(access(host_file(c->self, b, sizeof(b)), R_OK) == 0); }
+static void File_canWrite(tl_jcall *c) { char b[1100]; c->ret = vz(access(host_file(c->self, b, sizeof(b)), W_OK) == 0); }
+static void File_mkdirs(tl_jcall *c) { char b[1100]; const char *p = host_file(c->self, b, sizeof(b)); mkdirs(p); struct stat st; c->ret = vz(stat(p, &st) == 0); }
+static void File_mkdir(tl_jcall *c) { char b[1100]; c->ret = vz(mkdir(host_file(c->self, b, sizeof(b)), 0755) == 0); }
+static void File_delete(tl_jcall *c) { char b[1100]; const char *p = host_file(c->self, b, sizeof(b)); c->ret = vz(unlink(p) == 0 || rmdir(p) == 0); }
+static void File_length(tl_jcall *c) { char b[1100]; struct stat st; jvalue v; v.j = stat(host_file(c->self, b, sizeof(b)), &st) == 0 ? st.st_size : 0; c->ret = v; }
 static void File_toString(tl_jcall *c) { c->ret = vl(STR(file_path(c->self))); }
 
 /* --------------------------------------------------------------- java.lang */
@@ -450,7 +461,7 @@ const char *tl_hle_android_id(void)
 {
     static char id[40];
     if (id[0]) return id;
-    char path[700]; snprintf(path, sizeof(path), "%s/android_id", H.data);
+    char path[700]; snprintf(path, sizeof(path), "%s/android_id", H.host[0] ? H.host : H.data);
     FILE *f = fopen(path, "r");
     if (f) { if (!fgets(id, sizeof(id), f)) id[0] = 0; fclose(f); }
     size_t n = strlen(id);
@@ -565,8 +576,10 @@ static void System_load(tl_jcall *c)
     const char *path = S(c->args[0].l);
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
+    char mapped[1024];
+    const char *host = host_path(path, mapped, sizeof(mapped));
     struct stat st;
-    if (!load_native_library(base != path && stat(path, &st) == 0 && st.st_size > 0 ? path : base)) {
+    if (!load_native_library(base != path && stat(host, &st) == 0 && st.st_size > 0 ? host : base)) {
         char msg[300]; snprintf(msg, sizeof(msg), "dlopen failed: library \"%s\" not found", path);
         tl_jni_throw("java/lang/UnsatisfiedLinkError", msg);
     }
@@ -797,7 +810,9 @@ static void Editor_clear(tl_jcall *c)
 static int fos_fd(const jobj *o) { return o && o->native ? (int)(intptr_t)o->native - 1 : -1; }
 static void fos_open(tl_jcall *c, const char *path, bool append)
 {
-    int fd = path ? open(path, O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC), 0644) : -1;
+    char b[1100];
+    const char *host = path ? host_path(path, b, sizeof(b)) : NULL;
+    int fd = host ? open(host, O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC), 0644) : -1;
     if (fd < 0) { tl_jni_throw("java/io/FileNotFoundException", path ? path : "null"); return; }
     c->self->native = (void *)(intptr_t)(fd + 1);
 }
@@ -819,7 +834,7 @@ static void FOS_write_all(tl_jcall *c) { const jobj *a = c->args[0].l; fos_write
 static void FOS_write_byte(tl_jcall *c) { uint8_t b = (uint8_t)c->args[0].i; if (write(fos_fd(c->self), &b, 1) != 1) tl_jni_throw("java/io/IOException", strerror(errno)); }
 static void FOS_close(tl_jcall *c) { int fd = fos_fd(c->self); if (fd >= 0) { close(fd); c->self->native = NULL; } }
 static void FOS_flush(tl_jcall *c) { (void)c; }
-static void File_setReadOnly(tl_jcall *c) { c->ret = vz(chmod(file_path(c->self), 0444) == 0); }
+static void File_setReadOnly(tl_jcall *c) { char b[1100]; c->ret = vz(chmod(host_file(c->self, b, sizeof(b)), 0444) == 0); }
 /* An iterator is empty unless it was made over a list (tl_jni_new_list_iterator). */
 typedef struct { jobj **items; uint32_t n, i; } list_iter;
 static void Iterator_hasNext(tl_jcall *c) { const list_iter *it = c->self ? c->self->native : NULL; c->ret = vz(it && it->i < it->n); }
@@ -1459,23 +1474,32 @@ void tl_hle_configure(const char *pkg, const char *apk, const char *data, int w,
 {
     snprintf(H.pkg, sizeof(H.pkg), "%s", pkg);
     snprintf(H.apk, sizeof(H.apk), "%s", apk);
-    snprintf(H.data, sizeof(H.data), "%s", data);
-    snprintf(H.files, sizeof(H.files), "%s/files", data);
-    snprintf(H.cache, sizeof(H.cache), "%s/cache", data);
-    snprintf(H.ext_files, sizeof(H.ext_files), "%s/sdcard/Android/data/%s/files", data, pkg);
-    snprintf(H.ext_cache, sizeof(H.ext_cache), "%s/sdcard/Android/data/%s/cache", data, pkg);
+    snprintf(H.host, sizeof(H.host), "%s", data);
+    /* Games (GTA V's DXVK port among them) reject the iOS container path: it is ~150
+     * characters. Android names are short; bionic maps them onto H.host. */
+    snprintf(H.data, sizeof(H.data), "/data/user/0/%s", pkg);
+    snprintf(H.files, sizeof(H.files), "%s/files", H.data);
+    snprintf(H.cache, sizeof(H.cache), "%s/cache", H.data);
+    snprintf(H.ext_files, sizeof(H.ext_files), "/sdcard/Android/data/%s/files", pkg);
+    snprintf(H.ext_cache, sizeof(H.ext_cache), "/sdcard/Android/data/%s/cache", pkg);
     snprintf(H.native_lib, sizeof(H.native_lib), "/data/app/lib/arm64");
     H.width = w; H.height = h; H.density = 3.0f;
     H.version_name[0] = 0; H.version_code = 0;
     read_manifest_version(apk);
     read_manifest_meta(apk);
-    mkdirs(H.files); mkdirs(H.cache); mkdirs(H.ext_files); mkdirs(H.ext_cache);
+    char hf[700], hc[700], he[800], hec[800];
+    snprintf(hf, sizeof(hf), "%s/files", H.host);
+    snprintf(hc, sizeof(hc), "%s/cache", H.host);
+    snprintf(he, sizeof(he), "%s/sdcard/Android/data/%s/files", H.host, pkg);
+    snprintf(hec, sizeof(hec), "%s/sdcard/Android/data/%s/cache", H.host, pkg);
+    mkdirs(hf); mkdirs(hc); mkdirs(he); mkdirs(hec);
     /* Facebook Audience Network's C# File.Exists(path) is false for a directory, then it throws FileNotFoundException. */
     char aud[800];
-    snprintf(aud, sizeof(aud), "%s/audience", H.ext_files); mkdirs(aud);
-    snprintf(aud, sizeof(aud), "%s/audience/cache", H.ext_files);
+    snprintf(aud, sizeof(aud), "%s/audience", he); mkdirs(aud);
+    snprintf(aud, sizeof(aud), "%s/audience/cache", he);
     { struct stat st; if (stat(aud, &st) == 0 && S_ISDIR(st.st_mode)) rmdir(aud); int fd = open(aud, O_WRONLY | O_CREAT | O_EXCL, 0644); if (fd >= 0) close(fd); }
-    snprintf(aud, sizeof(aud), "%s/sybo_analytics/raw", H.ext_files); mkdirs(aud);
+    snprintf(aud, sizeof(aud), "%s/sybo_analytics/raw", he); mkdirs(aud);
+    tl_log_line("hle: guest data %s (host %s)", H.data, H.host);
 }
 
 jobj *tl_hle_activity(void) { return H.activity; }
