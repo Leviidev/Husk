@@ -5,7 +5,7 @@ import android.content.Intent;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The one package there is (the app), answered from its manifest. */
+/** The running app, Google stubs, and other translation-layer APKs next to this one. */
 public class PackageManager {
     public static final int PERMISSION_GRANTED = 0, PERMISSION_DENIED = -1, SIGNATURE_MATCH = 0, SIGNATURE_NO_MATCH = -3, SIGNATURE_UNKNOWN_PACKAGE = -4;
     public static final int GET_ACTIVITIES = 1, GET_RECEIVERS = 2, GET_SERVICES = 4, GET_PROVIDERS = 8, GET_INSTRUMENTATION = 16, GET_INTENT_FILTERS = 32, GET_SIGNATURES = 64,
@@ -63,7 +63,11 @@ public class PackageManager {
             return p;
         }
         if (husk.GooglePackages.is(pkg)) return husk.GooglePackages.packageInfo(pkg);
-        if (!mine(pkg)) throw new NameNotFoundException(pkg);
+        if (!mine(pkg)) {
+            husk.GuestPackages.App g = husk.GuestPackages.find(pkg);
+            if (g != null) return husk.GuestPackages.packageInfo(g, flags);
+            throw new NameNotFoundException(pkg);
+        }
         husk.Manifest.read();
         PackageInfo p = new PackageInfo();
         p.packageName = pkg; p.versionCode = husk.Manifest.versionCode; p.versionName = husk.Manifest.versionName != null ? husk.Manifest.versionName : "1.0";
@@ -87,7 +91,11 @@ public class PackageManager {
     public ApplicationInfo getApplicationInfo(String pkg, int flags) throws NameNotFoundException {
         if ("android".equals(pkg)) return getPackageInfo("android", flags).applicationInfo;
         if (husk.GooglePackages.is(pkg)) return husk.GooglePackages.applicationInfo(pkg);
-        if (!mine(pkg)) throw new NameNotFoundException(pkg);
+        if (!mine(pkg)) {
+            husk.GuestPackages.App g = husk.GuestPackages.find(pkg);
+            if (g != null) return husk.GuestPackages.applicationInfo(g);
+            throw new NameNotFoundException(pkg);
+        }
         return ApplicationInfo.self();
     }
     public ApplicationInfo getApplicationInfo(String pkg, ApplicationInfoFlags flags) throws NameNotFoundException { return getApplicationInfo(pkg, 0); }
@@ -168,12 +176,28 @@ public class PackageManager {
     public android.content.res.Resources getResourcesForActivity(ComponentName c) { return husk.ContextImpl.app().getResources(); }
     public String getInstallerPackageName(String pkg) { return "com.android.vending"; }
     public InstallSourceInfo getInstallSourceInfo(String pkg) throws NameNotFoundException { return new InstallSourceInfo(); }
+    private static boolean launcherQuery(Intent i) {
+        if (i == null || i.getData() != null) return false;
+        String a = i.getAction();
+        if (a != null && !Intent.ACTION_MAIN.equals(a)) return false;
+        java.util.Set<String> cats = i.getCategories();
+        return cats == null || cats.isEmpty() || i.hasCategory(Intent.CATEGORY_LAUNCHER) || i.hasCategory(Intent.CATEGORY_DEFAULT);
+    }
     public List<ResolveInfo> queryIntentActivities(Intent i, int flags) {
         ArrayList<ResolveInfo> l = new ArrayList<>();
         husk.Manifest.Component c = husk.Manifest.resolve(i);
         if (c != null) { ResolveInfo r = new ResolveInfo(); r.activityInfo = activity(c); l.add(r); }
         else if (i.getData() != null && ("http".equals(i.getData().getScheme()) || "https".equals(i.getData().getScheme()) || "mailto".equals(i.getData().getScheme()))) {
             ResolveInfo r = new ResolveInfo(); r.activityInfo = new ActivityInfo(); r.activityInfo.name = "com.android.browser.Browser"; r.activityInfo.packageName = "com.android.browser"; r.nonLocalizedLabel = "Browser"; l.add(r);
+        }
+        if (launcherQuery(i)) {
+            String want = i.getPackage();
+            if (i.getComponent() != null) want = i.getComponent().getPackageName();
+            for (husk.GuestPackages.App g : husk.GuestPackages.list()) {
+                if (mine(g.pkg) || husk.GooglePackages.is(g.pkg)) continue;
+                if (want != null && !want.equals(g.pkg)) continue;
+                l.add(husk.GuestPackages.resolve(g));
+            }
         }
         return l;
     }
@@ -206,6 +230,8 @@ public class PackageManager {
     }
     public List<ResolveInfo> queryIntentContentProviders(Intent i, int flags) { return new ArrayList<>(); }
     public Intent getLaunchIntentForPackage(String pkg) {
+        /* A sibling is visible through getPackageInfo / queryIntentActivities. Starting it is not wired:
+         * AppRunner.startActivity only launches this APK's manifest, and a non-null intent here would throw. */
         if (!mine(pkg)) return null;
         husk.Manifest.Component c = husk.Manifest.launcher();
         return c == null ? null : new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(pkg, c.name);
@@ -217,6 +243,9 @@ public class PackageManager {
         try { l.add(getPackageInfo("android", flags)); } catch (NameNotFoundException e) {}
         for (String g : new String[] { husk.GooglePackages.GMS, husk.GooglePackages.VENDING, husk.GooglePackages.GSF, husk.GooglePackages.WEBVIEW })
             try { l.add(getPackageInfo(g, flags)); } catch (NameNotFoundException e) {}
+        for (husk.GuestPackages.App g : husk.GuestPackages.list())
+            if (!mine(g.pkg) && !husk.GooglePackages.is(g.pkg) && !"android".equals(g.pkg))
+                l.add(husk.GuestPackages.packageInfo(g, flags));
         return l;
     }
     public List<PackageInfo> getInstalledPackages(PackageInfoFlags flags) { return getInstalledPackages(0); }
@@ -227,7 +256,12 @@ public class PackageManager {
     }
     public String[] getPackagesForUid(int uid) { return new String[] { husk.Native.packageName() }; }
     public String getNameForUid(int uid) { return husk.Native.packageName(); }
-    public int getPackageUid(String pkg, int flags) throws NameNotFoundException { if (husk.GooglePackages.is(pkg)) return husk.GooglePackages.applicationInfo(pkg).uid; if (!mine(pkg)) throw new NameNotFoundException(pkg); return android.os.Process.myUid(); }
+    public int getPackageUid(String pkg, int flags) throws NameNotFoundException {
+        if (husk.GooglePackages.is(pkg)) return husk.GooglePackages.applicationInfo(pkg).uid;
+        if (mine(pkg)) return android.os.Process.myUid();
+        if (husk.GuestPackages.find(pkg) != null) return android.os.Process.myUid();
+        throw new NameNotFoundException(pkg);
+    }
     /* components the app enabled or disabled (Instagram turns its own on in stages and checks each took), kept across launches */
     private static java.util.Properties sStates;
     private static synchronized java.util.Properties states() {
