@@ -123,7 +123,7 @@ static void NV_getInstance(tl_jcall *c)
 static const char *nv_value(const char *key)
 {
     static char root[700];
-    if (!strcmp(key, "STORAGE_ROOT")) { snprintf(root, sizeof(root), "%s/sdcard/Android/data/%s/files", G.data, G.pkg); return root; }
+    if (!strcmp(key, "STORAGE_ROOT")) { snprintf(root, sizeof(root), "/sdcard/Android/data/%s/files", G.pkg); return root; }
     return NULL;
 }
 static void NV_has(tl_jcall *c) { c->ret = vz(nv_value(Str(c->args[0].l)) != NULL); }

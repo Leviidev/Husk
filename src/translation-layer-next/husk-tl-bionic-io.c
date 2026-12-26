@@ -241,8 +241,9 @@ const char *tl_path_resolve(const char *path, char *buf, size_t n)
             }
         }
     }
-    /* /data/user/0/<package> and /data/data/<package>: the app's own folder, as Android names it -- short, where the real one on a
-       phone is ~150 characters (p4a's launcher allows its script path 128) */
+    /* /data/user/0/<package> and /data/data/<package>: the app's own folder, as Android names it -- short, where the real one on
+       iOS is ~150 characters (p4a's launcher allows its script path 128; GTA V's DXVK port rejects a longer data path).
+       Java getFilesDir() reports these names; this maps them onto the host data directory. */
     {
         static const char *const roots[] = { "/data/user/0/", "/data/data/" };
         for (int i = 0; i < 2; i++) {
