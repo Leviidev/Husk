@@ -293,13 +293,13 @@ static void SP_contains(tl_jcall *c)
 /* ----------------------------------------------------- package information */
 
 #define MAX_GUEST_PKGS 64
-struct guest_pkg { char pkg[128], apk[1024], version_name[64]; int version_code; };
+struct guest_pkg { char pkg[128], apk[1024], dir[1024], version_name[64]; int version_code; };
 static struct guest_pkg g_pkgs[MAX_GUEST_PKGS];
 static int g_npkgs, g_pkgs_ready;
 
 static void scan_guest_packages(void);
-static jobj *make_package_info(const char *pkg, const char *apk, const char *ver, int code);
-static jobj *make_app_info(const char *pkg, const char *apk);
+static jobj *make_package_info(const char *pkg, const char *apk, const char *dir, const char *ver, int code);
+static jobj *make_app_info(const char *pkg, const char *apk, const char *dir);
 static const struct guest_pkg *guest_find(const char *pkg);
 
 static void PM_getApplicationInfo(tl_jcall *c)
@@ -308,7 +308,7 @@ static void PM_getApplicationInfo(tl_jcall *c)
     scan_guest_packages();
     if (!pkg[0] || !strcmp(pkg, H.pkg)) { c->ret = vl(H.appinfo); return; }
     const struct guest_pkg *g = guest_find(pkg);
-    c->ret = vl(g ? make_app_info(g->pkg, g->apk) : H.appinfo);
+    c->ret = vl(g ? make_app_info(g->pkg, g->apk, g->dir) : NULL);
 }
 static void PM_hasSystemFeature(tl_jcall *c)
 {
@@ -321,16 +321,16 @@ static void PM_getPackageInfo(tl_jcall *c)
     const char *pkg = S(c->args[0].l);
     scan_guest_packages();
     if (!pkg[0] || !strcmp(pkg, H.pkg)) {
-        c->ret = vl(make_package_info(H.pkg, H.apk, H.version_name, H.version_code));
+        c->ret = vl(make_package_info(H.pkg, H.apk, H.data, H.version_name, H.version_code));
         return;
     }
     const struct guest_pkg *g = guest_find(pkg);
     if (g) {
-        c->ret = vl(make_package_info(g->pkg, g->apk, g->version_name, g->version_code));
+        c->ret = vl(make_package_info(g->pkg, g->apk, g->dir, g->version_name, g->version_code));
         return;
     }
     /* unknown: still this app, as before — games probe packages that are not installed */
-    c->ret = vl(make_package_info(H.pkg, H.apk, H.version_name, H.version_code));
+    c->ret = vl(make_package_info(H.pkg, H.apk, H.data, H.version_name, H.version_code));
 }
 static void PackageInfo_getLongVersionCode(tl_jcall *c)
 {
@@ -379,8 +379,10 @@ static bool ax_string(const uint8_t *pool, size_t pool_size, uint32_t index, cha
     }
     return true;
 }
-static void read_manifest_version(const char *apk)
+static void read_manifest_version_into(const char *apk, char *ver, size_t nver, int *code)
 {
+    if (ver && nver) ver[0] = 0;
+    if (code) *code = 0;
     tl_zip z; char err[160];
     if (!tl_zip_open(&z, apk, err, sizeof(err))) return;
     const tl_zip_entry *e = tl_zip_find(&z, "AndroidManifest.xml");
@@ -399,10 +401,10 @@ static void read_manifest_version(const char *apk)
                     char name[40];
                     if (!ax_string(pool, pool_size, ax32(at + 4), name, sizeof(name))) continue;
                     uint8_t vtype = at[15]; uint32_t vdata = ax32(at + 16);
-                    if (!strcmp(name, "versionName")) {
-                        if (ax32(at + 8) != 0xFFFFFFFFu) ax_string(pool, pool_size, ax32(at + 8), H.version_name, sizeof(H.version_name));
-                        else if (vtype == 0x03) ax_string(pool, pool_size, vdata, H.version_name, sizeof(H.version_name));
-                    } else if (!strcmp(name, "versionCode") && (vtype == 0x10 || vtype == 0x11)) H.version_code = (int)vdata;
+                    if (!strcmp(name, "versionName") && ver && nver) {
+                        if (ax32(at + 8) != 0xFFFFFFFFu) ax_string(pool, pool_size, ax32(at + 8), ver, nver);
+                        else if (vtype == 0x03) ax_string(pool, pool_size, vdata, ver, nver);
+                    } else if (!strcmp(name, "versionCode") && (vtype == 0x10 || vtype == 0x11) && code) *code = (int)vdata;
                 }
                 break;
             }
@@ -412,11 +414,16 @@ static void read_manifest_version(const char *apk)
     if (owned) free((void *)data);
     tl_zip_close(&z);
 }
+static void read_manifest_version(const char *apk)
+{
+    read_manifest_version_into(apk, H.version_name, sizeof(H.version_name), &H.version_code);
+}
 
 /*
  * Other translation-layer APKs next to this one (Documents/TranslationLayer/<id>/package.txt). A loader
  * (Bunny, Geode) asks PackageManager for them; each session used to answer only itself.
  */
+static pthread_mutex_t g_pkgs_lock = PTHREAD_MUTEX_INITIALIZER;
 static int is_apk_name(const char *n)
 {
     size_t l = strlen(n);
@@ -424,16 +431,37 @@ static int is_apk_name(const char *n)
     const char *e = n + l - 4;
     return e[0] == '.' && (e[1] == 'a' || e[1] == 'A') && (e[2] == 'p' || e[2] == 'P') && (e[3] == 'k' || e[3] == 'K');
 }
+static int apk_is_split(const char *n)
+{
+    if (!strcmp(n, "base.apk") || !strcmp(n, "base-master.apk")) return 0;
+    return !strncmp(n, "config.", 7) || !strncmp(n, "split_", 6) || !strncmp(n, "asset_pack", 10)
+        || !strncmp(n, "base-", 5) || !strncmp(n, "install_time", 12);
+}
 
-static void guest_add(const char *pkg, const char *apk, const char *ver, int code)
+static void guest_add(const char *pkg, const char *apk, const char *dir, const char *ver, int code)
 {
     if (!pkg || !pkg[0] || g_npkgs >= MAX_GUEST_PKGS) return;
     for (int i = 0; i < g_npkgs; i++) if (!strcmp(g_pkgs[i].pkg, pkg)) return;
     snprintf(g_pkgs[g_npkgs].pkg, sizeof(g_pkgs[g_npkgs].pkg), "%s", pkg);
     snprintf(g_pkgs[g_npkgs].apk, sizeof(g_pkgs[g_npkgs].apk), "%s", apk ? apk : "");
+    snprintf(g_pkgs[g_npkgs].dir, sizeof(g_pkgs[g_npkgs].dir), "%s", dir && dir[0] ? dir : (apk ? apk : ""));
     snprintf(g_pkgs[g_npkgs].version_name, sizeof(g_pkgs[g_npkgs].version_name), "%s", ver ? ver : "");
     g_pkgs[g_npkgs].version_code = code;
     g_npkgs++;
+}
+static void pick_data_dir(const char *install, char *out, size_t n)
+{
+    static const char *names[] = {
+        "java-data", "unity-data", "cocos-data", "minecraft-data", "sdl-data",
+        "ue4-data", "gta-data", "na-data", "godot-data", "flutter-data", "gm-data"
+    };
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        char p[1100];
+        snprintf(p, sizeof(p), "%s/%s", install, names[i]);
+        struct stat st;
+        if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) { snprintf(out, n, "%s", p); return; }
+    }
+    snprintf(out, n, "%s", install ? install : "");
 }
 
 static const struct guest_pkg *guest_find(const char *pkg)
@@ -445,8 +473,8 @@ static const struct guest_pkg *guest_find(const char *pkg)
 
 static void scan_guest_packages(void)
 {
-    if (g_pkgs_ready) return;
-    g_pkgs_ready = 1;
+    pthread_mutex_lock(&g_pkgs_lock);
+    if (g_pkgs_ready) { pthread_mutex_unlock(&g_pkgs_lock); return; }
     char walk[600];
     snprintf(walk, sizeof(walk), "%s", H.data);
     char root[600] = "";
@@ -469,7 +497,7 @@ static void scan_guest_packages(void)
             struct dirent *e;
             while ((e = readdir(d)) != NULL && g_npkgs < MAX_GUEST_PKGS) {
                 if (e->d_name[0] == '.') continue;
-                char dir[700], pkgfile[720], pkg[128], apk[1100] = "";
+                char dir[700], pkgfile[720], pkg[128], apk[1100] = "", apk_name[256] = "";
                 snprintf(dir, sizeof(dir), "%s/%s", root, e->d_name);
                 struct stat st;
                 if (stat(dir, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
@@ -485,45 +513,49 @@ static void scan_guest_packages(void)
                 if (ad) {
                     struct dirent *ae;
                     while ((ae = readdir(ad))) {
-                        if (is_apk_name(ae->d_name)) {
+                        if (!is_apk_name(ae->d_name)) continue;
+                        if (!apk[0] || (!apk_is_split(ae->d_name) && apk_is_split(apk_name))
+                            || ((!strcmp(ae->d_name, "base.apk") || !strcmp(ae->d_name, "base-master.apk"))
+                                && strcmp(apk_name, "base.apk") && strcmp(apk_name, "base-master.apk"))) {
                             snprintf(apk, sizeof(apk), "%s/%s", dir, ae->d_name);
-                            break;
+                            snprintf(apk_name, sizeof(apk_name), "%s", ae->d_name);
                         }
                     }
                     closedir(ad);
                 }
                 if (!apk[0]) continue;
-                char saved_name[64]; int saved_code = H.version_code;
-                memcpy(saved_name, H.version_name, sizeof(saved_name));
-                H.version_name[0] = 0; H.version_code = 0;
-                read_manifest_version(apk);
-                guest_add(pkg, apk, H.version_name, H.version_code);
-                memcpy(H.version_name, saved_name, sizeof(H.version_name));
-                H.version_code = saved_code;
+                char ver[64], data[1100]; int code = 0;
+                read_manifest_version_into(apk, ver, sizeof(ver), &code);
+                pick_data_dir(dir, data, sizeof(data));
+                guest_add(pkg, apk, data, ver, code);
             }
             closedir(d);
         }
     }
-    guest_add(H.pkg, H.apk, H.version_name, H.version_code);
+    guest_add(H.pkg, H.apk, H.data, H.version_name, H.version_code);
+    g_pkgs_ready = 1;
+    pthread_mutex_unlock(&g_pkgs_lock);
 }
 
-static jobj *make_app_info(const char *pkg, const char *apk)
+static jobj *make_app_info(const char *pkg, const char *apk, const char *dir)
 {
     jobj *a = make("android/content/pm/ApplicationInfo");
     set_str(a, "packageName", pkg);
     set_str(a, "sourceDir", apk ? apk : "");
     set_str(a, "publicSourceDir", apk ? apk : "");
+    set_str(a, "dataDir", dir && dir[0] ? dir : "");
+    set_str(a, "deviceProtectedDataDir", dir && dir[0] ? dir : "");
     set_int(a, "flags", 0x800004); /* FLAG_HAS_CODE | FLAG_INSTALLED */
     return a;
 }
 
-static jobj *make_package_info(const char *pkg, const char *apk, const char *ver, int code)
+static jobj *make_package_info(const char *pkg, const char *apk, const char *dir, const char *ver, int code)
 {
     jobj *p = make("android/content/pm/PackageInfo");
     set_str(p, "packageName", pkg);
     set_str(p, "versionName", ver && ver[0] ? ver : "1.0");
     set_int(p, "versionCode", code ? code : 1);
-    tl_jni_set_field(p, "applicationInfo", "Landroid/content/pm/ApplicationInfo;", vl(make_app_info(pkg, apk)));
+    tl_jni_set_field(p, "applicationInfo", "Landroid/content/pm/ApplicationInfo;", vl(make_app_info(pkg, apk, dir)));
     return p;
 }
 
@@ -1211,7 +1243,7 @@ static void PM_queryIntentActivities(tl_jcall *c)
             if (pkg[0] && strcmp(pkg, g_pkgs[i].pkg)) continue;
             items[n++] = make_resolve_info(g_pkgs[i].pkg);
         }
-        if (!n) items[n++] = make_resolve_info(H.pkg);
+        if (!n && !pkg[0]) items[n++] = make_resolve_info(H.pkg);
     }
     c->ret = vl(new_list(items, n));
 }
@@ -1222,8 +1254,8 @@ static void PM_getInstalledPackages(tl_jcall *c)
     jobj *items[MAX_GUEST_PKGS];
     uint32_t n = 0;
     for (int i = 0; i < g_npkgs && n < MAX_GUEST_PKGS; i++)
-        items[n++] = make_package_info(g_pkgs[i].pkg, g_pkgs[i].apk, g_pkgs[i].version_name, g_pkgs[i].version_code);
-    if (!n) items[n++] = make_package_info(H.pkg, H.apk, H.version_name, H.version_code);
+        items[n++] = make_package_info(g_pkgs[i].pkg, g_pkgs[i].apk, g_pkgs[i].dir, g_pkgs[i].version_name, g_pkgs[i].version_code);
+    if (!n) items[n++] = make_package_info(H.pkg, H.apk, H.data, H.version_name, H.version_code);
     c->ret = vl(new_list(items, n));
 }
 static void Context_getObbDir(tl_jcall *c) { char p[700]; snprintf(p, sizeof(p), "%s/obb", H.ext_files); mkdirs(p); c->ret = vl(new_file(p)); }
@@ -1685,7 +1717,9 @@ void tl_hle_configure(const char *pkg, const char *apk, const char *data, int w,
     snprintf(H.native_lib, sizeof(H.native_lib), "/data/app/lib/arm64");
     H.width = w; H.height = h; H.density = 3.0f;
     H.version_name[0] = 0; H.version_code = 0;
+    pthread_mutex_lock(&g_pkgs_lock);
     g_pkgs_ready = 0; g_npkgs = 0;
+    pthread_mutex_unlock(&g_pkgs_lock);
     read_manifest_version(apk);
     read_manifest_meta(apk);
     mkdirs(H.files); mkdirs(H.cache); mkdirs(H.ext_files); mkdirs(H.ext_cache);

@@ -230,12 +230,11 @@ public class PackageManager {
     }
     public List<ResolveInfo> queryIntentContentProviders(Intent i, int flags) { return new ArrayList<>(); }
     public Intent getLaunchIntentForPackage(String pkg) {
-        if (mine(pkg)) {
-            husk.Manifest.Component c = husk.Manifest.launcher();
-            return c == null ? null : new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(pkg, c.name);
-        }
-        husk.GuestPackages.App g = husk.GuestPackages.find(pkg);
-        return g == null ? null : new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(pkg, pkg + ".MainActivity");
+        /* A sibling is visible through getPackageInfo / queryIntentActivities. Starting it is not wired:
+         * AppRunner.startActivity only launches this APK's manifest, and a non-null intent here would throw. */
+        if (!mine(pkg)) return null;
+        husk.Manifest.Component c = husk.Manifest.launcher();
+        return c == null ? null : new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(pkg, c.name);
     }
     public Intent getLeanbackLaunchIntentForPackage(String pkg) { return null; }
     public List<PackageInfo> getInstalledPackages(int flags) {
@@ -257,7 +256,12 @@ public class PackageManager {
     }
     public String[] getPackagesForUid(int uid) { return new String[] { husk.Native.packageName() }; }
     public String getNameForUid(int uid) { return husk.Native.packageName(); }
-    public int getPackageUid(String pkg, int flags) throws NameNotFoundException { if (husk.GooglePackages.is(pkg)) return husk.GooglePackages.applicationInfo(pkg).uid; if (!mine(pkg)) throw new NameNotFoundException(pkg); return android.os.Process.myUid(); }
+    public int getPackageUid(String pkg, int flags) throws NameNotFoundException {
+        if (husk.GooglePackages.is(pkg)) return husk.GooglePackages.applicationInfo(pkg).uid;
+        if (mine(pkg)) return android.os.Process.myUid();
+        if (husk.GuestPackages.find(pkg) != null) return android.os.Process.myUid();
+        throw new NameNotFoundException(pkg);
+    }
     /* components the app enabled or disabled (Instagram turns its own on in stages and checks each took), kept across launches */
     private static java.util.Properties sStates;
     private static synchronized java.util.Properties states() {
