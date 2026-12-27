@@ -11,6 +11,7 @@
 		010359771DB45AA97E28E3DC /* PlayAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3F0F48E2692FC022D05BDDE /* PlayAPI.swift */; };
 		01477DF8338132EF917CEB30 /* husk-tl-dvm-android.c in Sources */ = {isa = PBXBuildFile; fileRef = CD10D68F646D92E86A28E5A6 /* husk-tl-dvm-android.c */; };
 		01C829DC8D87A407F2CF98A2 /* GameStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A59295CA11423842CD527E0 /* GameStatus.swift */; };
+		01EDE1BA94C5399F6FA7930C /* LibraryFolders.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF0C05A6FF02025697FBABA5 /* LibraryFolders.swift */; };
 		02324735942750D6BB676FFA /* icon-clearlight.png in Resources */ = {isa = PBXBuildFile; fileRef = 2A9382EA9FFB54E6B2BB52A3 /* icon-clearlight.png */; };
 		03C7BA933706E9F45DD7A8EE /* icon-tinteddark.png in Resources */ = {isa = PBXBuildFile; fileRef = EE533073FECAD5C54B677935 /* icon-tinteddark.png */; };
 		047BE6A58186824C4AD848AB /* husk-console-host.c in Sources */ = {isa = PBXBuildFile; fileRef = EF3D8E6CDB847AE182E15208 /* husk-console-host.c */; };
@@ -516,6 +517,7 @@
 		DC2F367C3774A342D33D245F /* DownloadsWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsWidget.swift; sourceTree = "<group>"; };
 		DC6A345F190285ADF810B168 /* husk-tl-dvm-sqlite.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-dvm-sqlite.c"; sourceTree = "<group>"; };
 		DD3AA162B82B50B7D4B5F5C4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		DF0C05A6FF02025697FBABA5 /* LibraryFolders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryFolders.swift; sourceTree = "<group>"; };
 		E0BD1B3821265E00B866286C /* InfoPlist.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = InfoPlist.strings; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		E29734A13FFD848BA212FAED /* husk-tl-unity.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "husk-tl-unity.h"; sourceTree = "<group>"; };
 		E314663FF7E2396DE0A0D364 /* libhuskps4.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libhuskps4.dylib; path = "../../build/ios-arm64/lib/libhuskps4.dylib"; sourceTree = "<group>"; };
@@ -645,6 +647,7 @@
 				5894E74BA308222C01AEE311 /* JITSetupView.swift */,
 				8AC939FDCAB5FD5ED25C924F /* KernariumScreen.swift */,
 				6829A7DBA27EDCC20D8C17AD /* Launcher.swift */,
+				DF0C05A6FF02025697FBABA5 /* LibraryFolders.swift */,
 				71CC0BAF2D79C1922A12E02A /* Localizable.strings */,
 				440BB557B22280DE423BAC86 /* Localizable.strings */,
 				2470C9D4EBE84F890D35A354 /* MassTest.swift */,
@@ -1271,6 +1274,7 @@
 				0E63B09774C4A8FCC384BD22 /* KernariumRelease.swift in Sources */,
 				E87C096213D447E279DC6001 /* KernariumScreen.swift in Sources */,
 				538ED3B97F9BC9511F1386E7 /* Launcher.swift in Sources */,
+				01EDE1BA94C5399F6FA7930C /* LibraryFolders.swift in Sources */,
 				2BB97B7AE3D1994ABB4A67A0 /* MassTest.swift in Sources */,
 				5AF480E7BA17370669510AC7 /* NativeSpringboard.swift in Sources */,
 				D1DB4D94478AB7DD95E1A24E /* OnboardingView.swift in Sources */,
