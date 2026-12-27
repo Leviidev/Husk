@@ -146,12 +146,13 @@ enum FAQ {
         ]),
         Section(title: "Android", symbol: "cpu", items: [
             Item(question: "What is the difference between apps and Android?",
-                 answer: "Most apps and games run directly on your iPhone, the way native apps do. The full Android system is a separate, "
-                       + "slower option for anything that only runs inside real Android."),
+                 answer: "Most apps and games run directly on your iPhone, the way native apps do. Android 17, in Settings, is a "
+                       + "whole Android of its own for anything that only runs inside one. The Android emulator is the older way to do that: "
+                       + "experimental, slower, and it needs JIT."),
             Item(question: "Android 17 says to close Husk first",
                  answer: "Android 17 needs the memory that games and JIT use. Close Husk and open it again, and it starts by itself. "
                        + "To play a game that needs JIT after Android 17, close and open Husk once more."),
-            Item(question: "Android takes a long time to start",
+            Item(question: "The Android emulator takes a long time to start",
                  answer: "The first start downloads the Android image and boots it from cold, which takes a few minutes. "
                        + "After that Husk restores a saved machine, which is much faster."),
         ]),

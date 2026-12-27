@@ -185,6 +185,12 @@ struct KernariumPage: View {
             }
 
             Section {
+                NavigationLink { AndroidSystemPage() } label: { Label("Android Emulator (Experimental)", systemImage: "cpu") }
+            } footer: {
+                Text("The older, fully emulated Android. It is slower, needs JIT and has its own apps and files.")
+            }
+
+            Section {
                 Link(destination: URL(string: "https://github.com/imxieyi/Kernarium")!) {
                     Label("Kernarium by imxieyi", systemImage: "safari")
                 }

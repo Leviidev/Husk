@@ -1016,8 +1016,8 @@ private struct AndroidStartWarning: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Start Android?").font(.title2.weight(.bold))
-            Text("This is the emulator. It's slow and it crashes. Don't use it for games.")
+            Text("Start the Android Emulator?").font(.title2.weight(.bold))
+            Text("The emulator is experimental. It's slow and it crashes. Don't use it for games.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {

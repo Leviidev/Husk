@@ -109,19 +109,21 @@ struct SettingsTab: View {
                        + "with your device, iOS version, Husk build and JIT method.")
                 }
 
+                if HuskKernariumBundled() {
+                    Section {
+                        row(KernariumPage(), "apps.iphone", AndroidMark.green, "Android 17", "Full Android on its own Linux kernel")
+                    } header: {
+                        Text("Android")
+                    }
+                }
+
                 Section {
-                    row(AndroidSystemPage(), "apps.iphone", AndroidMark.green, "Android", "Experimental: full Android in an emulator")
+                    row(AndroidSystemPage(), "cpu.fill", .gray, "Android Emulator", "Experimental: slow, and it crashes")
                     row(InputSettings(), "hand.tap.fill", .indigo, "Input", "Screen, touch, keyboard")
                     row(NetworkSettings(), "globe", .green, "Network", "Internet and saved sessions")
                     row(SavedMachineSettings(), "externaldrive.fill", .teal, "Saved Machine", "Snapshots and automatic saving")
                 } header: {
-                    Text("Android Emulator")
-                }
-
-                if HuskKernariumBundled() {
-                    Section {
-                        row(KernariumPage(), "cpu.fill", AndroidMark.green, "Android 17", "Experimental: a full Android on its own Linux kernel")
-                    }
+                    Text("Android Emulator (Experimental)")
                 }
             }
             .listStyle(.insetGrouped)
@@ -184,7 +186,7 @@ struct SettingsTab: View {
                 }
 
                 if !host.packages.isEmpty {
-                    Section("In Android") {
+                    Section("In the Android Emulator") {
                         ForEach(host.packages, id: \.name) { package in
                             NavigationLink { AndroidAppPage(app: package) } label: {
                                 appRow(.app(package), detail: package.category)
@@ -885,12 +887,12 @@ struct JITSettings: View {
             }
 
             Section {
-                Toggle("Start Android on launch", isOn: $autoStart)
+                Toggle("Start the Android Emulator on launch", isOn: $autoStart)
                     .onChange(of: autoStart) { v in
                         UserDefaults.standard.set(v, forKey: "husk.autoStart")
                     }
             } footer: {
-                Text("Boots the guest as soon as Husk opens, when JIT is available.")
+                Text("Experimental. Boots the emulator as soon as Husk opens, when JIT is available. Android 17 is started from its own page.")
             }
 
             Section {

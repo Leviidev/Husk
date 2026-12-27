@@ -41,6 +41,7 @@
 "Android" = "Android";
 "Android App Info" = "Androidアプリ情報";
 "Android Emulator" = "Androidエミュレータ";
+"Android Emulator (Experimental)" = "Androidエミュレータ（試験的）";
 "Android and PS4 games, on your iPhone." = "AndroidとPS4のゲームを、あなたのiPhoneで。";
 "Android and Translation Layer games need JIT. StikJIT, built into Husk, turns it on without a computer." = "AndroidおよびトランスレーションレイヤーのゲームにはJITが必要です。Husk内蔵のStikJITにより、PCなしで有効化できます。";
 "Android installs it from where it already is — nothing is copied." = "Androidはコピーを行わず、元の場所から直接インストールします。";
@@ -58,7 +59,7 @@
 "Back" = "戻る";
 "Back Up Saves" = "セーブデータをバックアップ";
 "Back to Husk" = "Huskに戻る";
-"Boots the guest as soon as Husk opens, when JIT is available." = "JITが利用可能な場合、Huskを開くとすぐにゲストOSを起動します。";
+"Experimental. Boots the emulator as soon as Husk opens, when JIT is available. Android 17 is started from its own page." = "試験的機能です。JITが利用可能な場合、Huskを開くとすぐにエミュレータを起動します。Android 17は専用のページから起動します。";
 "Both sides must be between 240 and 2560." = "縦横ともに240〜2560の間で指定してください。";
 "Browse Files" = "ファイルを参照";
 "Browse and download apps using an anonymous Aurora guest account, or sign in with your Google account." = "Auroraの匿名ゲストアカウントでアプリを参照・ダウンロードするか、Googleアカウントでサインインします。";
@@ -142,7 +143,7 @@
 "Generate App Clip" = "App Clipを生成";
 "Geode" = "Geode";
 "Get" = "入手";
-"Get Android First" = "先にAndroidをインストールしてください";
+"Get the Android Emulator First" = "先にAndroidエミュレータをインストールしてください";
 "Google Play Store" = "Google Play ストア";
 "HUSK" = "HUSK";
 "Height" = "高さ";
@@ -335,9 +336,9 @@
 "Sound" = "サウンド";
 "Source URL" = "ソースURL";
 "Start" = "開始";
-"Start Android on launch" = "起動時にAndroidを起動";
+"Start the Android Emulator on launch" = "起動時にAndroidエミュレータを起動";
 "Start Android to uninstall or look inside the app." = "アンインストールやアプリの内容を確認するにはAndroidを起動してください。";
-"Start Android?" = "Androidを起動しますか？";
+"Start the Android Emulator?" = "Androidエミュレータを起動しますか？";
 "Start Mass Test" = "一括テストを開始";
 "Start Using Husk" = "Huskを使い始める";
 "Start pairing" = "ペアリングを開始";

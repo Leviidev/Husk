@@ -293,7 +293,7 @@ struct IncomingChooser: View {
                    detail: "Runs the game directly on your iPhone, without starting Android. Best for games.") {
                 incoming.sendToTranslationLayer()
             }
-            choice(icon: "apps.iphone", title: "Android",
+            choice(icon: "apps.iphone", title: "Android Emulator (Experimental)",
                    detail: androidDetail) {
                 incoming.sendToAndroid()
             }
@@ -306,9 +306,9 @@ struct IncomingChooser: View {
     }
 
     private var androidDetail: String {
-        if host.isReady { return "Installs it into Android, where any app can run." }
-        if guest.state == .ready { return "Installs it into Android the next time Android starts." }
-        return "Installs it into Android once Android is downloaded and started."
+        if host.isReady { return "Installs it into the emulator." }
+        if guest.state == .ready { return "Installs it into the emulator the next time it starts." }
+        return "Installs it into the emulator once it is downloaded and started."
     }
 
     private func choice(icon: String, title: String, detail: String, action: @escaping () -> Void) -> some View {

@@ -9,7 +9,8 @@ enum LibraryRoute: Hashable {
     case game(String)
     case gameSettings(String)
     case gameReport(String)
-    case androidSystem
+    case androidSystem            // Android 17, or the emulator where that cannot run
+    case androidEmulator
     case ps4(String)              // a PS4 game, by title ID
 }
 

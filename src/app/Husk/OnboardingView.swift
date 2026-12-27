@@ -321,17 +321,17 @@ struct OnboardingView: View {
                 .padding(16)
                 .huskCard()
 
-                choice(icon: "bolt.fill", title: "Start Android When Husk Opens",
+                choice(icon: "bolt.fill", title: "Start the Emulator When Husk Opens",
                        detail: "Off by default. The full Android emulator is experimental: starting it on launch can cause unwanted "
                              + "bugs, freezes and crashes, and slows every launch. Games and apps don't need it.",
                        isOn: $autoStart, caution: true)
-                choice(icon: "rectangle.landscape.rotate", title: "Landscape Android Screen",
+                choice(icon: "rectangle.landscape.rotate", title: "Landscape Emulator Screen",
                        detail: "For the Android emulator: games fill a landscape screen, portrait apps get letterboxed.",
                        isOn: $landscape)
-                choice(icon: "speaker.wave.2.fill", title: "Android Sound",
+                choice(icon: "speaker.wave.2.fill", title: "Emulator Sound",
                        detail: "Adds a sound device to the emulator. It can't be saved while this is on, so it boots from cold.",
                        isOn: $sound)
-                choice(icon: "externaldrive.badge.checkmark", title: "Save Android Automatically",
+                choice(icon: "externaldrive.badge.checkmark", title: "Save the Emulator Automatically",
                        detail: "Saves the emulator once it settles, so later starts take seconds.",
                        isOn: $autoSave)
             }
@@ -475,7 +475,7 @@ struct OnboardingView: View {
                  text: "Browse and download Android apps from Google Play, with a guest account or your own, and see how each runs in Husk."),
         TourCard(symbol: "bolt.fill", title: "Settings & JIT",
                  text: "Games need JIT, or Play without JIT with a certificate. Both are in Settings. Settings also has performance, appearance, "
-                     + "input, and the optional full Android emulator."),
+                     + "input, full Android 17, and the experimental Android emulator."),
         TourCard(symbol: "questionmark.circle.fill", title: "Help",
                  text: "Stuck? Settings › Help answers the common problems, and a game that crashes Husk leaves a report to share."),
     ]

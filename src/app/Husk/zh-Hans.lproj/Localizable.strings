@@ -41,6 +41,7 @@
 "Android" = "安卓";
 "Android App Info" = "安卓应用信息";
 "Android Emulator" = "安卓模拟器";
+"Android Emulator (Experimental)" = "安卓模拟器（实验性）";
 "Android and PS4 games, on your iPhone." = "安卓和 PS4 游戏，就在你的 iPhone 上。";
 "Android and Translation Layer games need JIT. StikJIT, built into Husk, turns it on without a computer." = "安卓和转译层游戏需要 JIT。Husk 内置的 StikJIT 无需电脑即可开启。";
 "Android installs it from where it already is — nothing is copied." = "安卓会直接从原位置安装，不会复制任何内容。";
@@ -58,7 +59,7 @@
 "Back" = "返回";
 "Back Up Saves" = "备份存档";
 "Back to Husk" = "返回 Husk";
-"Boots the guest as soon as Husk opens, when JIT is available." = "有 JIT 时，Husk 一打开就启动客机系统。";
+"Experimental. Boots the emulator as soon as Husk opens, when JIT is available. Android 17 is started from its own page." = "实验性功能。有 JIT 时，Husk 一打开就启动模拟器。安卓 17 从它自己的页面启动。";
 "Both sides must be between 240 and 2560." = "宽和高都必须在 240 到 2560 之间。";
 "Browse Files" = "浏览文件";
 "Browse and download apps using an anonymous Aurora guest account, or sign in with your Google account." = "使用匿名 Aurora 访客账户浏览和下载应用，或用你的 Google 账户登录。";
@@ -142,7 +143,7 @@
 "Generate App Clip" = "生成 App Clip";
 "Geode" = "Geode";
 "Get" = "获取";
-"Get Android First" = "请先安装安卓";
+"Get the Android Emulator First" = "请先安装安卓模拟器";
 "Google Play Store" = "Google Play 商店";
 "HUSK" = "HUSK";
 "Height" = "高度";
@@ -336,9 +337,9 @@
 "Sound" = "声音";
 "Source URL" = "软件源 URL";
 "Start" = "开始";
-"Start Android on launch" = "启动时启动安卓";
+"Start the Android Emulator on launch" = "启动时启动安卓模拟器";
 "Start Android to uninstall or look inside the app." = "启动安卓以卸载或查看应用内容。";
-"Start Android?" = "启动安卓？";
+"Start the Android Emulator?" = "启动安卓模拟器？";
 "Start Mass Test" = "开始批量测试";
 "Start Using Husk" = "开始使用 Husk";
 "Start pairing" = "开始配对";

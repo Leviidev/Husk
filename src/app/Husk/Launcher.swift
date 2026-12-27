@@ -30,7 +30,7 @@ enum LibraryItem: Identifiable, Hashable {
         switch self {
         case .game(let g): return g.label
         case .app(let p): return p.label
-        case .android: return "Android"
+        case .android: return "Android Emulator"
         case .ps4(let g): return g.title
         }
     }
@@ -1283,6 +1283,8 @@ private struct LibraryRouteView: View {
         case .android(let pkg):
             AndroidAppPage(app: pkg)
         case .androidSystem:
+            if KernariumGuest.unavailable == nil { KernariumPage() } else { AndroidSystemPage() }
+        case .androidEmulator:
             AndroidSystemPage()
         case .ps4(let id):
             if let game = PS4Store.shared.game(id) { PS4GamePage(game: game) } else { GoneView() }

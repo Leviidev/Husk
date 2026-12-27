@@ -295,7 +295,7 @@ extension SpringboardState {
                     shared.pendingGuest = true
                     router.startAndroid()
                 } else {
-                    push(.androidSystem)
+                    push(.androidEmulator)
                 }
             }
         case .android:

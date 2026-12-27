@@ -666,8 +666,8 @@ struct AndroidAppPage: View {
                 router.startAndroid()
             }
         } else {
-            HuskLink(value: LibraryRoute.androidSystem) {
-                Label("Get Android First", systemImage: "arrow.down.circle")
+            HuskLink(value: LibraryRoute.androidEmulator) {
+                Label("Get the Android Emulator First", systemImage: "arrow.down.circle")
                     .font(.system(.headline, design: .rounded))
                     .frame(maxWidth: .infinity).frame(height: 50)
                     .foregroundStyle(.white)
@@ -689,7 +689,8 @@ struct AndroidAppPage: View {
 
 // MARK: - Android itself
 
-/// The whole Android system, as an app of its own: get it, start it, open it, and its settings.
+/// The fully emulated Android, as an app of its own: get it, start it, open it, and its settings. Experimental: Android 17
+/// (KernariumPage) is what Husk opens for Android wherever it can run.
 struct AndroidSystemPage: View {
     @ObservedObject private var guest = GuestImage.shared
     @ObservedObject private var runner = QemuRunner.shared
@@ -702,7 +703,7 @@ struct AndroidSystemPage: View {
     var body: some View {
         HuskPageList {
             Section {
-                PageHero(item: .android, subtitle: status) {
+                PageHero(item: .android, subtitle: "Experimental · " + status) {
                     VStack(spacing: 10) {
                         primary
                         if let progress { ProgressView(value: progress) }
@@ -734,7 +735,7 @@ struct AndroidSystemPage: View {
 
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("Android")
+        .navigationTitle("Android Emulator")
         .navigationBarTitleDisplayMode(.inline)
         .animation(.easeInOut(duration: 0.2), value: status)
     }
