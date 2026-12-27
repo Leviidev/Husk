@@ -149,8 +149,8 @@ enum JITBootstrap {
     /// let a debugger go: the runtime handles SIGTRAP itself, and one that no debugger answers ends Husk.
     nonisolated(unsafe) static var android17Running = false
 
-    /// A debugger has attached for JIT and has not been let go: the region is about to be claimed.
-    static var debuggerWaiting: Bool { debuggedFlag && !debuggedAtLaunch && !detached }
+    /// A debugger has attached for JIT and the region is about to be claimed.
+    static var debuggerWaiting: Bool { debuggedFlag && !debuggedAtLaunch && !detached && !prewarmed }
 
     /// Whether to leave StikDebug attached after the region is held.
     ///
