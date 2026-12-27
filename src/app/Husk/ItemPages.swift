@@ -360,10 +360,11 @@ struct GamePage: View {
             Text("\(blockedBy ?? "The other game") is still loaded and only one game can run per session. Husk closes; open it again and \(app.label) starts by itself.")
         }
         .id(jit.attachGeneration)
-        .onAppear {
-            // Kept until JIT is on: this page is rebuilt when it attaches (.id above), and plays then.
+        .task(id: jit.attachGeneration) {
+            // Kept until JIT is on. .id above does not make an onAppear out here run again, so this is keyed on the attach.
             guard Router.shared.autoPlay == app.id, blockedBy == nil, Launcher.jitOn || JITLess.enabled else { return }
             Router.shared.autoPlay = nil
+            HuskLog.log("ui", "autoPlay: starting \(app.id)")
             play()
         }
     }
@@ -543,7 +544,7 @@ struct PS4GamePage: View {
             Text("\(blockedBy ?? "The other game") is still loaded and only one game can run per session. Husk closes; open it again and \(game.title) starts by itself.")
         }
         .id(jit.attachGeneration)
-        .onAppear {
+        .task(id: jit.attachGeneration) {
             guard Router.shared.autoPlay == game.libraryID, Launcher.jitOn, blockedBy == nil, PS4Store.available else { return }
             Router.shared.autoPlay = nil
             playPS4()
