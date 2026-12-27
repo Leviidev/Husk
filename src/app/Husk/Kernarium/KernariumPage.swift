@@ -237,7 +237,7 @@ struct KernariumPage: View {
                 Text("The Android emulator is running, and there is not enough memory for both. Close Husk and open it again to "
                    + "start Android 17.").foregroundStyle(.secondary)
             } else {
-                Button { if HuskKernariumHasRoom() { running = true } else { confirmQuit = true } } label: {
+                Button { if KernariumRun.hasRoom { running = true } else { confirmQuit = true } } label: {
                     Label("Start Android 17", systemImage: "power")
                 }
             }
