@@ -13,18 +13,22 @@ enum WhatsNew {
     }
 
     /// The version whose notes these are. A build of the same version shows nothing again.
-    static let version = "3.4"
+    static let version = "3.5"
     static let items: [Item] = [
-        Item(symbol: "shippingbox.fill", title: "More Android apps",
-             detail: "Microsoft Word, Slack, Gmail, Teams, Deezer, Flipboard and Picsart get past the crashes that stopped them. React Native's new architecture and Qt 6 start, and libGDX and other OpenGL apps draw again."),
-        Item(symbol: "paintbrush.fill", title: "Looks better",
-             detail: "Rounded buttons are proper pills, and toolbars, window backgrounds and more color formats behave as they do on a phone."),
-        Item(symbol: "memorychip", title: "Less \"out of memory\"",
-             detail: "Fewer thread and address space crashes on sideloaded installs, and Unity games keep their frame rate up. Settings > Performance shows whether Increased Memory Limit and Extended Address Space are on."),
-        Item(symbol: "globe", title: "Japanese",
-             detail: "Husk is now in Japanese too, thanks to Yuki-1018."),
+        Item(symbol: "bolt.fill", title: "Built-in JIT on iOS 27",
+             detail: "Husk's built-in JIT now works on iOS 27, without a second app."),
+        Item(symbol: "gamecontroller.fill", title: "Ren'Py and large games",
+             detail: "Ren'Py games start, and large APKs are no longer mapped into memory as one file."),
+        Item(symbol: "cpu.fill", title: "Android 17 (experimental)",
+             detail: "A full Android on the Kernarium runtime: download its disk image in Settings > Android 17. The older emulated Android is still there."),
+        Item(symbol: "square.grid.2x2.fill", title: "Home screen",
+             detail: "Husk opens on its original tabs. The SpringBoard-style home screen is optional, in Settings > Appearance."),
+        Item(symbol: "folder.fill", title: "Organize your library",
+             detail: "Put apps in folders, hide apps, and lock hidden apps behind Face ID."),
+        Item(symbol: "shippingbox.fill", title: "Better compatibility",
+             detail: "Apps can see other APKs you've installed in Husk, and ports such as GTA V get shorter Android data paths."),
         Item(symbol: "wrench.and.screwdriver.fill", title: "Fixes",
-             detail: "Importing a .p12, or launching with one saved, no longer crashes on iOS 27. Remove and Uninstall open next to their buttons on iPad, and Winlator's Settings no longer crashes."),
+             detail: "Fixes for web apps, Unity, devices low on memory, and stability."),
     ]
 
     private static let seenKey = "husk.whatsNew.seen"
