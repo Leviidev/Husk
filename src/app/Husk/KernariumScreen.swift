@@ -17,6 +17,7 @@ enum KernariumRun {
     private static let startNextKey = "husk.kernarium.startNext"
     /// This launch is the one Husk was closed for.
     private(set) static var resumed = false
+    private static var asked = false
 
     /// Nothing but closing Husk gives back the addresses JIT or a game took, so the next launch starts Android 17 by itself,
     /// before JIT is asked for. Not after a launch that already did: nothing would be different.
@@ -25,8 +26,11 @@ enum KernariumRun {
         if !resumed { UserDefaults.standard.set(true, forKey: startNextKey) }
     }
 
-    /// At launch: whether Husk was closed to start Android 17. Asked once.
+    /// At launch: whether Husk was closed to start Android 17. Only the first call in a process answers: the root view appears
+    /// again whenever a screen over it closes, and a request made since is for the next launch.
     static func takeStartNext() -> Bool {
+        guard !asked else { return false }
+        asked = true
         guard UserDefaults.standard.bool(forKey: startNextKey) else { return false }
         UserDefaults.standard.removeObject(forKey: startNextKey)
         resumed = KernariumGuest.unavailable == nil && KernariumRelease.installed
