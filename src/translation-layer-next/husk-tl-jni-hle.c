@@ -926,7 +926,7 @@ static jobj *open_asset(const char *name)
             uint8_t *b = malloc(n + sizeof(extra));
             if (b) {
                 memcpy(b, d, n); memcpy(b + n, extra, sizeof(extra) - 1);
-                if (owned) free((void *)d);
+                tl_zip_release(d, owned);
                 d = b; n += sizeof(extra) - 1; owned = true;
                 tl_log_line("unity: boot.config: Mimalloc disabled (JIT-less)");
             }
@@ -960,7 +960,13 @@ static void IS_read_range(tl_jcall *c)
     memcpy((char *)a->arr.data + off, s->data + s->pos, n); s->pos += n; c->ret = vi((int)n);
 }
 static void IS_available(tl_jcall *c) { stream *s = c->self->native; c->ret = vi(s ? (int)(s->len - s->pos) : 0); }
-static void IS_close(tl_jcall *c) { (void)c; }
+static void IS_close(tl_jcall *c)
+{
+    stream *s = c->self->native;
+    if (!s || !s->data) return;
+    tl_zip_release(s->data, s->owned != NULL);
+    s->data = s->owned = NULL; s->len = s->pos = 0;             /* a channel or Scanner on it reads its end */
+}
 static void Scanner_init(tl_jcall *c) { tl_jni_set_field(c->self, "stream", "Ljava/io/InputStream;", vl(tl_jni_ref(c->args[0].l))); }
 static void Scanner_useDelimiter(tl_jcall *c) { c->ret = vl(tl_jni_ref(c->self)); }
 static void Scanner_hasNext(tl_jcall *c)

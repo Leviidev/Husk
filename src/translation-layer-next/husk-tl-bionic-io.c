@@ -409,9 +409,8 @@ static bool jar_lookup(const char *p, jar_entry *out)
         if (tl_zip_open(&g_jar_zip, out->apk, err, sizeof(err))) snprintf(g_jar_apk, sizeof(g_jar_apk), "%s", out->apk);
     }
     const tl_zip_entry *e = g_jar_apk[0] ? tl_zip_find(&g_jar_zip, out->entry) : NULL;
-    if (e && e->local_offset + 30 <= g_jar_zip.size) {
-        const uint8_t *l = g_jar_zip.map + e->local_offset;
-        uint64_t data = e->local_offset + 30ull + (uint64_t)(l[26] | (l[27] << 8)) + (uint64_t)(l[28] | (l[29] << 8));
+    uint64_t data;
+    if (e && tl_zip_data_offset(&g_jar_zip, e, &data)) {
         out->found = true; out->off = data; out->size = e->usize; out->method = e->method;
     } else if (g_jar_apk[0]) {
         /* No entry by that name: a folder, if any entry lies under it (zips seldom list folders themselves). */
@@ -449,7 +448,7 @@ static const char *jar_inflated(const jar_entry *j, char *buf, size_t n)
     FILE *f = fopen(tmp, "wb");
     bool wrote = f && fwrite(data, 1, len, f) == len;
     if (f) fclose(f);
-    if (owned) free((void *)data);
+    tl_zip_release(data, owned);
     if (!wrote || rename(tmp, buf) != 0) { unlink(tmp); return NULL; }
     return buf;
 }
