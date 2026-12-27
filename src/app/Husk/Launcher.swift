@@ -168,7 +168,14 @@ enum LibraryPill: String, CaseIterable, Identifiable {
 /// Everything, from both stores, in one list.
 @MainActor
 enum Launcher {
+    /// Everything that is not hidden. Hidden items are only listed behind Face ID (LibraryFolders.swift).
     static func items(store: TranslationLayerStore, host: AndroidHost) -> [LibraryItem] {
+        let organizer = LibraryOrganizer.shared
+        return allItems(store: store, host: host).filter { !organizer.isHidden($0.id) }
+    }
+
+    /// Everything, hidden or not.
+    static func allItems(store: TranslationLayerStore, host: AndroidHost) -> [LibraryItem] {
         store.apps.map(LibraryItem.game) + PS4Store.shared.games.map(LibraryItem.ps4) + host.packages.map(LibraryItem.app)
     }
 
@@ -214,6 +221,7 @@ struct HomeView: View {
     @State private var query = ""
 
     /// Everything, most recent first.
+    @ObservedObject private var organizer = LibraryOrganizer.shared
     private var items: [LibraryItem] { Launcher.byRecent(Launcher.items(store: store, host: host)) }
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top),
@@ -795,6 +803,9 @@ struct LibraryScreen: View {
     @State private var query = ""
     @AppStorage(LibraryIconSize.key) private var iconSize: LibraryIconSize = .list
     @State private var pill: LibraryPill = .all
+    @ObservedObject private var organizer = LibraryOrganizer.shared
+    @State private var openFolder: LibraryFolder?
+    @State private var showHidden = false
 
     private var columns: [GridItem] {
         Array(repeating: GridItem(.flexible(), spacing: iconSize == .small ? 10 : 14, alignment: .top), count: iconSize.columns)
@@ -825,7 +836,13 @@ struct LibraryScreen: View {
                     if let busy = store.busy { BusyStrip(text: busy) }
                     if let busy = host.busy { BusyStrip(text: busy) }
 
+                    // Folders are a shelf of their own on All with no search; anywhere else, what is in them is listed with the rest.
+                    let foldersShown = pill == .all && query.isEmpty
+                    let folders = organizer.folders.filter { !$0.hidden }
+                    let inFolders = Set(folders.flatMap(\.items))
+                    if foldersShown, !folders.isEmpty { folderSection(folders) }
                     let items = Launcher.items(store: store, host: host)
+                        .filter { !foldersShown || !inFolders.contains($0.id) }
                         .filter(pill.includes)
                         .filter { matches(query, $0.title) }
                         .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
@@ -861,16 +878,55 @@ struct LibraryScreen: View {
             }
             .libraryDestinations()
         }
+        .sheet(item: $openFolder) { LibraryFolderSheet(folderID: $0.id) }
+        .sheet(isPresented: $showHidden) { HiddenAppsSheet() }
+    }
+
+    /// The secret way to the hidden apps: holding a shelf's title for a second, then Face ID.
+    private func heading(_ title: String, _ count: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title).font(.system(size: 21, weight: .bold)).foregroundStyle(Console.text)
+            Text("\(count)").font(.system(size: 15, weight: .medium)).foregroundStyle(Console.textDim)
+        }
+        .contentShape(Rectangle())
+        .onLongPressGesture(minimumDuration: 1) {
+            LibraryVault.unlock { ok in if ok { showHidden = true } }
+        }
+    }
+
+    private func folderSection(_ folders: [LibraryFolder]) -> some View {
+        let all = Launcher.allItems(store: store, host: host)
+        return VStack(alignment: .leading, spacing: 14) {
+            heading("Folders", folders.count)
+            if iconSize == .list {
+                LazyVStack(spacing: 2) {
+                    ForEach(folders) { folder in
+                        Button { openFolder = folder } label: { LibraryFolderRow(folder: folder, items: libraryItems(folder.items, from: all)) }
+                            .buttonStyle(CardButtonStyle())
+                            .contextMenu { LibraryFolderActions(folder: folder) }
+                    }
+                }
+            } else {
+                LazyVGrid(columns: columns, spacing: iconSize == .small ? 14 : 20) {
+                    ForEach(folders) { folder in
+                        Button { openFolder = folder } label: {
+                            LibraryFolderCell(folder: folder, items: libraryItems(folder.items, from: all), small: iconSize == .small)
+                        }
+                        .buttonStyle(CardButtonStyle())
+                        .accessibilityLabel("Folder \(folder.name)")
+                        .contextMenu { LibraryFolderActions(folder: folder) }
+                    }
+                }
+            }
+        }
+        .padding(.top, 8)
     }
 
     @ViewBuilder
     private func section(_ title: String, _ items: [LibraryItem], empty: String?) -> some View {
         if !items.isEmpty || empty != nil {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title).font(.system(size: 21, weight: .bold)).foregroundStyle(Console.text)
-                    Text("\(items.count)").font(.system(size: 15, weight: .medium)).foregroundStyle(Console.textDim)
-                }
+                heading(title, items.count)
                 if items.isEmpty, let empty {
                     Text(empty)
                         .font(.subheadline)
@@ -958,7 +1014,7 @@ private struct LibraryRow: View {
 }
 
 /// One item in the Library grid: a rounded square icon, its name with the status dot, and a caption when there is one.
-private struct LibraryCell: View {
+struct LibraryCell: View {
     let item: LibraryItem
     let caption: String?
     var small = false
@@ -1049,6 +1105,7 @@ struct LibraryItemActions: View {
         if showsDetails, !item.runsInAndroid {
             Button { push(item.route) } label: { Label("Details", systemImage: "info.circle") }
         }
+        if item != .android { LibraryOrganizeActions(item: item) }
         if case .game(let g) = item {
             Button { push(.gameSettings(g.id)) } label: { Label("Settings", systemImage: "slider.horizontal.3") }
             Divider()
