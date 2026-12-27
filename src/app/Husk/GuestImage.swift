@@ -441,7 +441,7 @@ final class GuestImage: ObservableObject {
         cleanUpPreviousGuest()
         let fm = FileManager.default
         if !fm.fileExists(atPath: firmwarePath) {
-            guard let src = Bundle.main.path(forResource: "edk2-aarch64-code", ofType: "fd") else {
+            guard let src = Bundle.huskResourcePath("edk2-aarch64-code", ofType: "fd") else {
                 throw NSError(domain: "husk", code: 1, userInfo: [
                     NSLocalizedDescriptionKey: "edk2-aarch64-code.fd missing from the app bundle"])
             }
@@ -475,7 +475,7 @@ final class GuestImage: ObservableObject {
             // fails to resolve and the firmware falls back to scanning for
             // \EFI\BOOT\BOOTAA64.EFI, which is where it would have ended up
             // starting from empty anyway.
-            guard let seed = Bundle.main.path(forResource: "lineage-efi-vars-seed", ofType: "fd") else {
+            guard let seed = Bundle.huskResourcePath("lineage-efi-vars-seed", ofType: "fd") else {
                 throw NSError(domain: "husk", code: 2, userInfo: [
                     NSLocalizedDescriptionKey: "lineage-efi-vars-seed.fd missing from the app bundle"])
             }
@@ -511,7 +511,7 @@ final class GuestImage: ObservableObject {
             } else {
                 // Check for the replacement before deleting existing data. A
                 // missing resource must not turn an upgrade into a missing disk.
-                guard let seed = Bundle.main.path(forResource: "lineage-vdb-seed", ofType: "qcow2") else {
+                guard let seed = Bundle.huskResourcePath("lineage-vdb-seed", ofType: "qcow2") else {
                     throw NSError(domain: "husk", code: 3, userInfo: [
                         NSLocalizedDescriptionKey: "lineage-vdb-seed.qcow2 missing from the app bundle"])
                 }

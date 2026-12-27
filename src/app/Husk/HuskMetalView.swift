@@ -36,7 +36,8 @@ final class HuskMetalView: MTKView {
     }
 
     private func buildPipeline() {
-        guard let device, let library = device.makeDefaultLibrary() else {
+        guard let device,
+              let library = (try? device.makeDefaultLibrary(bundle: .husk)) ?? device.makeDefaultLibrary() else {
             log.error("no Metal default library; is Shaders.metal in the target?")
             return
         }
