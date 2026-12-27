@@ -46,12 +46,11 @@ fi
 step "on-device pairing (Rust)"
 ./scripts/build_rppairing_ios.sh
 
-# Android 17's runtime adds about 210 MB to the IPA. HUSK_KERNARIUM=0 leaves it out; Settings > Android 17 then says so.
-if [ "${HUSK_KERNARIUM:-1}" = 1 ]; then
+# Android 17's runtime adds about 220 MB to the IPA, so it is asked for. iOS loads only code signed with the app, so unlike
+# the Android 17 system, which Husk downloads, it cannot be fetched later.
+if [ "${HUSK_KERNARIUM:-0}" = 1 ]; then
     step "Kernarium runtime (Android 17)"
     ./scripts/fetch_kernarium_frameworks.sh
-else
-    rm -rf src/app/Frameworks/Kernarium
 fi
 
 step "app + IPA"
