@@ -3,6 +3,7 @@
 
 #include <dlfcn.h>
 #include <math.h>
+#include <atomic>
 #include <stdio.h>
 #include <string.h>
 
@@ -18,6 +19,9 @@ static NSString *const HuskKernariumAndroidFramework = @"KRuntime_Android_6_18_4
 /// for.
 static const kernarium_runtime_api *huskApi;
 static void *huskHandle;
+
+/// The hold last asked for, kept until there is a runtime to give it to.
+static std::atomic<int> huskHold;
 
 /// The console's bytes go to stderr, which Husk already redirects into `husk.log`. A first
 /// boot's whole diagnosis lives on this stream: the guest's init, and every refusal the
@@ -46,6 +50,8 @@ static NSString *huskFrameworkPath(void) {
     return nil;
 }
 
+BOOL HuskKernariumBundled(void) { return huskFrameworkPath() != nil; }
+
 NSString *HuskKernariumSelect(void) {
     if (huskApi) return nil;
     NSString *path = huskFrameworkPath();
@@ -73,6 +79,7 @@ NSString *HuskKernariumSelect(void) {
     api->set_console_output_callback(huskConsole, NULL);
     huskHandle = handle;
     huskApi = api;
+    HuskKernariumSetGPUHold(huskHold);
     return nil;
 }
 
@@ -129,6 +136,7 @@ int HuskKernariumMirrorFrames(HuskKernariumFrameCallback callback, void *context
 }
 
 void HuskKernariumSetGPUHold(int held) {
+    huskHold = held;
     if (huskApi && huskApi->set_gpu_hold) huskApi->set_gpu_hold(held);
 }
 

@@ -29,6 +29,9 @@ typedef struct HuskKernariumRequest {
     uint32_t dataGiB;
 } HuskKernariumRequest;
 
+/// Whether this build carries the runtime. Loads nothing.
+BOOL HuskKernariumBundled(void);
+
 /// Why the runtime is not loaded. Nil once it is.
 ///
 /// Loads and validates the Android runtime, if this process has not done so yet; the runtime

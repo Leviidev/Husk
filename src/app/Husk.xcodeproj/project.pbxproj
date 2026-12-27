@@ -24,6 +24,7 @@
 		0CFC78E800ABA22AA65D873D /* HuskFilePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6146DAE69D6D6462FB1FB771 /* HuskFilePicker.swift */; };
 		0D878FC724202189719EDC9A /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 842013BDA83BE54C1FAFA038 /* InfoPlist.strings */; };
 		0DAAE0E82288A651F11827CB /* HuskDownloadActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25DB1D606431C481B06C7337 /* HuskDownloadActivity.swift */; };
+		0E63B09774C4A8FCC384BD22 /* KernariumRelease.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C5779D0E8814DFA3184D7EE /* KernariumRelease.swift */; };
 		0EC1E9FBD9A5014FB1AA9334 /* husk-tl-sdl.c in Sources */ = {isa = PBXBuildFile; fileRef = C48A155D03D70E7DC8411ED5 /* husk-tl-sdl.c */; };
 		0FA2BBF68B30B5630789922B /* husk-tl-json.c in Sources */ = {isa = PBXBuildFile; fileRef = 242DD6EEB7DA97455CD76826 /* husk-tl-json.c */; };
 		12F633F698047D7DED62A51D /* husk-tl-gameactivity.c in Sources */ = {isa = PBXBuildFile; fileRef = CFAB9C41A483CA08C1037AAC /* husk-tl-gameactivity.c */; };
@@ -142,6 +143,7 @@
 		8CA6BE4E0A271053E40DA9BA /* AppDiagnosis.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9651633AB1B5F444EB71B286 /* AppDiagnosis.swift */; };
 		8DBD7C748F519C3321EC0E98 /* WebApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BD91E5537023860BD27A855 /* WebApp.swift */; };
 		8E10E866080B28D4D397970A /* HuskGLView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F337AAF2A6860FCB03810AA6 /* HuskGLView.swift */; };
+		8F2CE27CBE3EF31CCDDC9830 /* KernariumPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09BC48EB9DF11C6BF85D42C3 /* KernariumPage.swift */; };
 		945DD86A7A210B74B2C7FF17 /* TLScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66DDBC0AF7BE5742AA867515 /* TLScreenView.swift */; };
 		9883B80CE2F3C84E5D6E0A8F /* husk-tl-elf.c in Sources */ = {isa = PBXBuildFile; fileRef = D08FCD7F480D6E2F65F26636 /* husk-tl-elf.c */; };
 		9B4D12D4E1D2A3F7CCE80130 /* HuskKernarium.mm in Sources */ = {isa = PBXBuildFile; fileRef = 2475F3BA8B78BF0B5C3E2A6E /* HuskKernarium.mm */; };
@@ -284,6 +286,7 @@
 		0384223FE1CD6D8C7C3A22A0 /* PlayStoreManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStoreManager.swift; sourceTree = "<group>"; };
 		0544BF1DEA0D119A8C350588 /* husk-console-abi.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "husk-console-abi.h"; sourceTree = "<group>"; };
 		08B65F9A6BAA4E2376A0CBD8 /* husk-tl-shim.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-shim.c"; sourceTree = "<group>"; };
+		09BC48EB9DF11C6BF85D42C3 /* KernariumPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernariumPage.swift; sourceTree = "<group>"; };
 		0BF5756DFAA31BA30063664B /* FAQTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FAQTab.swift; sourceTree = "<group>"; };
 		0C8178C469873F2DA90BB728 /* husk-tl-gameactivity.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "husk-tl-gameactivity.h"; sourceTree = "<group>"; };
 		0DA9478D326E52CCE97DD3E4 /* SigningCertificate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SigningCertificate.swift; sourceTree = "<group>"; };
@@ -305,6 +308,7 @@
 		1B5E836259D10DC79704F60E /* husk-tl-codesign.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "husk-tl-codesign.h"; sourceTree = "<group>"; };
 		1C045A42AF1AB4965370A87F /* husk-tl-bionic.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "husk-tl-bionic.h"; sourceTree = "<group>"; };
 		1C1FC868194AB42F653D94F9 /* HuskJITHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HuskJITHelper.swift; sourceTree = "<group>"; };
+		1C5779D0E8814DFA3184D7EE /* KernariumRelease.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernariumRelease.swift; sourceTree = "<group>"; };
 		1F4699CEF50111F7720E34F4 /* husk-tl-jni-gms.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-jni-gms.c"; sourceTree = "<group>"; };
 		211CC4F06EC722E5972D7F3B /* TLUnityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TLUnityView.swift; sourceTree = "<group>"; };
 		2284FD76BFBDA116B1181F5F /* husk-tl-sdl-apps.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-sdl-apps.c"; sourceTree = "<group>"; };
@@ -680,6 +684,8 @@
 			children = (
 				B76AB475232330F7E61DCF95 /* HuskKernarium.h */,
 				2475F3BA8B78BF0B5C3E2A6E /* HuskKernarium.mm */,
+				09BC48EB9DF11C6BF85D42C3 /* KernariumPage.swift */,
+				1C5779D0E8814DFA3184D7EE /* KernariumRelease.swift */,
 				FDA398A505A84A8EF74B5884 /* KernariumRuntime.h */,
 			);
 			path = Kernarium;
@@ -1037,7 +1043,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					26AFCC02E9D08E56A2272C98 = {
 						ProvisioningStyle = Automatic;
@@ -1261,6 +1267,8 @@
 				E7095C2C706335203227319A /* JITPairing.swift in Sources */,
 				70AF7E999105691EB51B54FD /* JITSetup.swift in Sources */,
 				D61EF536158A8495F2B0CE79 /* JITSetupView.swift in Sources */,
+				8F2CE27CBE3EF31CCDDC9830 /* KernariumPage.swift in Sources */,
+				0E63B09774C4A8FCC384BD22 /* KernariumRelease.swift in Sources */,
 				E87C096213D447E279DC6001 /* KernariumScreen.swift in Sources */,
 				538ED3B97F9BC9511F1386E7 /* Launcher.swift in Sources */,
 				2BB97B7AE3D1994ABB4A67A0 /* MassTest.swift in Sources */,

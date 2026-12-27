@@ -2,36 +2,17 @@
 import SwiftUI
 import MetalKit
 
-/// The first surface that boots the Kernarium runtime, behind `-husk.kernarium YES`.
-///
-/// Nothing here is Husk's Android guest as it ships: QEMU is untouched, `GuestBridge` is not
-/// involved and nothing reaches the translation layer. This is the smallest screen that proves
-/// a real Android 17 guest boots on Husk's own hardware through the runtime, and it shows
-/// nothing but that guest.
+/// Opens straight into Android 17 with `-husk.kernarium YES`, for a run started from a Mac. Everyone else starts it from
+/// Settings > Android 17 (KernariumPage).
 enum KernariumLab {
-    /// Off unless the launch arguments or the defaults say otherwise, so a build with the
-    /// frameworks left out behaves exactly as Husk does today.
     static var enabled: Bool { UserDefaults.standard.bool(forKey: "husk.kernarium") }
+}
 
-    /// Where a release has to be staged for this screen: the `.kern` directory the runtime
-    /// boots, copied in by hand while there is no download flow.
-    static var releaseDirectory: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Kernarium/lineage24-mainline6.18-4k-20261201-los24-r33")
-    }
-
-    /// The writable disk beside it. The runtime creates it at the first boot.
-    static var dataDisk: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Kernarium/guest-data.img")
-    }
-
-    /// The runtime builds only for iOS 26 and later; on anything older there is nothing to
-    /// load, and this screen says so rather than failing to `dlopen`.
-    static var available: Bool {
-        if #available(iOS 26.0, *) { return true }
-        return false
-    }
+/// The process's one guest. The runtime can boot another only after Android has powered itself off.
+@MainActor
+enum KernariumRun {
+    static var started = false
+    static var needsRelaunch = false
 }
 
 /// The view the runtime draws into. The run call blocks for the session and SwiftUI rebuilds
@@ -104,27 +85,31 @@ private struct KernariumTouchSurface: UIViewRepresentable {
     func updateUIView(_ view: TouchView, context: Context) {}
 }
 
-/// Boots one guest, and says on screen how far it got until the guest draws over it.
+/// Boots one guest, and says on screen how far it got until the guest draws over it. QEMU, `GuestBridge` and the
+/// translation layer have no part in it.
 struct KernariumScreen: View {
-    @State private var status = "Preparing the runtime…"
+    /// Leaves the screen once the guest is over; nil when the screen is all Husk is showing.
+    var close: (() -> Void)?
+
+    @State private var status = "Starting Android 17…"
     @State private var showStatus = true
+    @State private var over = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if KernariumLab.available {
-                KernariumMetalSurface().ignoresSafeArea()
-                KernariumTouchSurface().ignoresSafeArea()
-            }
+            KernariumMetalSurface().ignoresSafeArea()
+            KernariumTouchSurface().ignoresSafeArea()
             if showStatus {
-                VStack(spacing: 12) {
-                    ProgressView()
+                VStack(spacing: 16) {
+                    if !over { ProgressView().tint(.white) }
                     Text(status)
-                        .font(.footnote.monospaced())
+                        .font(.footnote)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.white.opacity(0.8))
                         .padding(.horizontal, 24)
+                    if over, let close { Button("Close", action: close).buttonStyle(.bordered).tint(.white) }
                 }
             }
         }
@@ -132,7 +117,7 @@ struct KernariumScreen: View {
         .statusBarHidden(true)
         .onAppear(perform: boot)
         // iOS revokes the GPU within seconds of the app leaving the foreground; the runtime holds
-        // the guest's requests until it is back. A hold before there is a guest is harmless.
+        // the guest's requests until it is back.
         .onChange(of: scenePhase) { phase in
             HuskKernariumSetGPUHold(phase == .active ? 0 : 1)
         }
@@ -141,68 +126,64 @@ struct KernariumScreen: View {
     /// The run blocks for the whole session, so it gets a thread of its own and this screen
     /// only reports what that thread finds.
     private func boot() {
-        guard KernariumLab.available else {
-            status = "This iOS has no Kernarium runtime: the runtime needs iOS 26 or later."
-            return
-        }
-        let release = KernariumLab.releaseDirectory
-        let data = KernariumLab.dataDisk
-        guard FileManager.default.fileExists(atPath: release.appendingPathComponent("release-manifest.json").path) else {
-            status = "No release staged at \(release.path)"
-            return
-        }
-        try? FileManager.default.createDirectory(at: release.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard !KernariumRun.started else { return }
+        if let why = KernariumGuest.unavailable { return end(why) }
+        guard KernariumRelease.installed else { return end("Android 17 is not downloaded yet.") }
+        KernariumRun.started = true
+        UIApplication.shared.isIdleTimerDisabled = true
         Thread.detachNewThread {
-            if let why = HuskKernariumSelect() {
-                HuskLog.log("kernarium", "the runtime did not load: \(why)")
-                onMain { status = why }
-                return
+            let (result, message) = run()
+            HuskLog.log("kernarium", "the guest ended: \(message)")
+            DispatchQueue.main.async {
+                UIApplication.shared.isIdleTimerDisabled = false
+                KernariumRun.started = false
+                KernariumRun.needsRelaunch = result != 0
+                if result == 0, let close { close() } else { end(message) }
             }
-            let processors: UInt32 = 4
-            let mib = HuskKernariumGuestMemoryMiB(4096, processors)
-            guard mib > 0 else {
-                HuskLog.log("kernarium", "no guest size is admitted: nothing to boot")
-                onMain { status = "This process cannot admit guest memory." }
-                return
-            }
-            HuskLog.log("kernarium", "booting \(release.lastPathComponent) with \(mib) MiB and \(processors) vCPUs")
-            onMain { status = "Booting \(mib) MiB on \(processors) vCPUs…"; showStatus = false }
-            let result = run(release: release, data: data, mib: mib, processors: processors)
-            HuskLog.log("kernarium", "the guest ended: \(HuskKernariumDescribe(result))")
-            onMain { status = HuskKernariumDescribe(result); showStatus = true }
         }
     }
 
-    private func run(release: URL, data: URL, mib: UInt32, processors: UInt32) -> Int32 {
-        // A latency-critical path cannot wait for a SwiftUI layout pass; the surface is made
-        // in `makeUIView` on the first frame, so wait for it and for the window it is in.
-        var waited = 0
-        while KernariumSurface.view?.window == nil && waited < 100 {
-            Thread.sleep(forTimeInterval: 0.1)
-            waited += 1
+    @MainActor
+    private func end(_ message: String) {
+        status = message
+        over = true
+        showStatus = true
+    }
+
+    /// The guest's result, or nil when nothing was started, and a sentence for it.
+    private func run() -> (Int32?, String) {
+        if let why = HuskKernariumSelect() { return (nil, why) }
+        let processors: UInt32 = 4
+        let mib = HuskKernariumGuestMemoryMiB(4096, processors)
+        guard mib > 0 else {
+            return (nil, "iOS gives Husk too little memory for Android 17. Installing Husk with the increased memory limit fixes that.")
         }
-        guard let view = KernariumSurface.view else {
-            return -1
+        // The surface is made on SwiftUI's first frame, so wait for it and for the window it is in.
+        var surface: (view: MTKView, size: CGSize)?
+        for _ in 0..<100 where surface == nil {
+            surface = DispatchQueue.main.sync {
+                guard let view = KernariumSurface.view, let screen = view.window?.screen, view.bounds.width > 0 else { return nil }
+                return (view, CGSize(width: view.bounds.width * screen.scale, height: view.bounds.height * screen.scale))
+            }
+            if surface == nil { Thread.sleep(forTimeInterval: 0.1) }
         }
-        let screen = UIScreen.main
-        return release.path.withCString { releasePath in
-            data.path.withCString { dataDisk in
-                let request = HuskKernariumRequest(
-                    releasePath: releasePath,
-                    dataDiskPath: dataDisk,
-                    width: UInt32(screen.bounds.width * screen.scale),
-                    height: UInt32(screen.bounds.height * screen.scale),
+        guard let surface else { return (nil, "Android's screen could not be made.") }
+        HuskLog.log("kernarium", "booting \(KernariumRelease.name) with \(mib) MiB and \(processors) vCPUs")
+        DispatchQueue.main.async { showStatus = false }
+        let result = KernariumRelease.directory.path.withCString { release in
+            KernariumRelease.dataDisk.path.withCString { data in
+                HuskKernariumRun(surface.view, HuskKernariumRequest(
+                    releasePath: release,
+                    dataDiskPath: data,
+                    width: UInt32(surface.size.width),
+                    height: UInt32(surface.size.height),
                     dotsPerInch: 320,
                     guestMemoryMiB: mib,
                     guestProcessors: processors,
                     dataGiB: 8
-                )
-                return HuskKernariumRun(view, request)
+                ))
             }
         }
-    }
-
-    private func onMain(_ body: @escaping () -> Void) {
-        DispatchQueue.main.async(execute: body)
+        return (result, HuskKernariumDescribe(result))
     }
 }

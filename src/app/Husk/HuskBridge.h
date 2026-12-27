@@ -122,9 +122,9 @@ void tl_ld_set_aot_dir(const char *dir);
 #include "../../translation-layer-next/husk-tl-aot.h"
 #include "../../translation-layer-next/husk-tl-codesign.h"
 
-/* --- The Kernarium runtime's first boot (KernariumScreen.swift) ---
+/* --- The Kernarium runtime (KernariumScreen.swift) ---
    Not QEMU's: this is the other guest backend, loaded from the app's own Frameworks by
-   dlopen. Nothing in it is called unless `-husk.kernarium YES` is set. */
+   dlopen. Nothing in it is loaded until Android 17 is started. */
 #include "Kernarium/HuskKernarium.h"
 
 #endif /* HUSK_BRIDGE_H */

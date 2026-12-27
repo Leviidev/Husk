@@ -46,6 +46,14 @@ fi
 step "on-device pairing (Rust)"
 ./scripts/build_rppairing_ios.sh
 
+# Android 17's runtime adds about 210 MB to the IPA. HUSK_KERNARIUM=0 leaves it out; Settings > Android 17 then says so.
+if [ "${HUSK_KERNARIUM:-1}" = 1 ]; then
+    step "Kernarium runtime (Android 17)"
+    ./scripts/fetch_kernarium_frameworks.sh
+else
+    rm -rf src/app/Frameworks/Kernarium
+fi
+
 step "app + IPA"
 mkdir -p "$(dirname "$OUT")"
 ./scripts/package_ipa.sh "$OUT"

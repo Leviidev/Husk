@@ -23,6 +23,10 @@ TAG=andarium-1.2
 DEST="$ROOT/src/app/Frameworks/Kernarium"
 LISTING=
 
+# What the runtime's executables of andarium-1.2 hash to. Range reads cannot be held to the IPA's own
+# checksum, so each file is held to these; another tag has to bring its own.
+SUMS="$ROOT/scripts/kernarium-frameworks.sha256"
+
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 	--tag) TAG=$2; shift 2 ;;
@@ -32,7 +36,11 @@ while [ "$#" -gt 0 ]; do
 	esac
 done
 
-IPA_URL="https://github.com/imxieyi/Kernarium/releases/download/$TAG/Andarium-$TAG.ipa"
+if [ -z "$LISTING" ] && (cd "$DEST" 2>/dev/null && shasum -a 256 -c "$SUMS" >/dev/null 2>&1); then
+	echo "Kernarium frameworks already in $DEST"
+	exit 0
+fi
+
 # The IPA's asset names carry a build number the tag does not, so take the one asset link the
 # release lists rather than guessing it.
 IPA_URL=$(curl -sL "https://api.github.com/repos/imxieyi/Kernarium/releases/tags/$TAG" |
@@ -103,3 +111,9 @@ for name, entry in entries.items():
     print("  %-52s %9d bytes" % (relative, len(raw)))
 print("fetched %d bytes" % written)
 PY
+
+[ -n "$LISTING" ] || (cd "$DEST" && shasum -a 256 -c "$SUMS") || {
+	rm -rf "$DEST"
+	echo "the fetched frameworks are not the ones Husk was made with" >&2
+	exit 1
+}
