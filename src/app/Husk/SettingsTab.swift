@@ -117,6 +117,12 @@ struct SettingsTab: View {
                 } header: {
                     Text("Android Emulator")
                 }
+
+                if HuskKernariumBundled() {
+                    Section {
+                        row(KernariumPage(), "cpu.fill", AndroidMark.green, "Android 17", "Experimental: a full Android on its own Linux kernel")
+                    }
+                }
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Settings")
