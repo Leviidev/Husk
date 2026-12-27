@@ -178,7 +178,10 @@ check("java: .so outside lib/ ignored", r["libraries"] == [] and r["abis"] == []
 r = scan(good_apk)
 check("good: verdict", r["verdict"] == "native", r["summary"])
 check("good: abis", r["abis"] == ["arm64-v8a", "armeabi-v7a"], r["abis"])
-check("good: only arm64 analysed", {l["name"] for l in r["libraries"]} == {"libgood.so", "librelr.so"})
+check("good: all ARM libraries listed", {l["name"] for l in r["libraries"]} == {"libgood.so", "librelr.so", "libv7.so"})
+v = lib(r, "libv7.so")
+check("good: 32-bit library not analysed", v["status"] == "notAnalyzed" and "32-bit" in v["notes"][0]
+      and "maxAlign" not in v, v)
 g = lib(r, "libgood.so")
 check("good: status ok", g["status"] == "ok", g)
 check("good: 16k aligned, no conflict", g["maxAlign"] == 16384 and g["conflictPages"] == 0, g)
@@ -216,7 +219,8 @@ check("svc: stack-guard reads match llvm-objdump",
 check("svc: notes explain", any("system call" in n for n in s["notes"]), s["notes"])
 
 r = scan(v7_apk)
-check("v7: 32-bit ARM only", r["verdict"] == "noArm64" and "32-bit ARM" in r["summary"], r)
+check("v7: 32-bit ARM only", r["verdict"] == "native" and "32-bit ARM" in r["summary"]
+      and lib(r, "libv7.so")["status"] == "notAnalyzed", r)
 r = scan(x86_apk)
 check("x86: needs a translator", r["verdict"] == "noArm64" and "FEXCore" in r["summary"], r)
 
@@ -235,6 +239,14 @@ check("fake: verdict", r["verdict"] == "nativeWithWork", r["verdict"])
 
 r = scan(zip64)
 check("zip64: read", r["ok"] and lib(r, "libgood.so")["status"] == "ok", r)
+
+huge_apk = apk("huge.apk", [("AndroidManifest.xml", MANIFEST, True),
+                            ("lib/arm64-v8a/libhuge.so", bytes((192 << 20) + 1), True)])
+r = scan(huge_apk)
+h = lib(r, "libhuge.so")
+check("huge: not reported ok", h["status"] == "notAnalyzed" and "192 MiB" in h["notes"][0]
+      and "pages" not in h, h)
+check("huge: summary says it was not checked", r["verdict"] == "native" and "too large" in r["summary"], r["summary"])
 
 for bad in (truncated, notzip, os.path.join(OUT, "missing.apk")):
     r = scan(bad)

@@ -206,8 +206,9 @@ static void write_notes(tl_json *j, const tl_elf_report *r)
     tl_json_end_array(j);
 }
 
+/* skipped: why the library was not analysed, or NULL when r describes it. A library nobody looked at is not "ok". */
 static void write_library(tl_json *j, const char *apk, int abi, const char *file,
-                          const tl_zip_entry *e, const tl_elf_report *r)
+                          const tl_zip_entry *e, const tl_elf_report *r, const char *skipped)
 {
     tl_json_begin_object(j);
     tl_json_key(j, "name");         tl_json_string(j, file);
@@ -215,9 +216,16 @@ static void write_library(tl_json *j, const char *apk, int abi, const char *file
     tl_json_key(j, "apk");          tl_json_string(j, apk);
     tl_json_key(j, "bytes");        tl_json_int(j, (long long)e->usize);
     tl_json_key(j, "compressed");   tl_json_bool(j, e->method != 0);
-    tl_json_key(j, "status");       tl_json_string(j, lib_status(r));
-    write_notes(j, r);
-    if (r->ok) {
+    tl_json_key(j, "status");       tl_json_string(j, skipped ? "notAnalyzed" : lib_status(r));
+    if (skipped) {
+        tl_json_key(j, "notes");
+        tl_json_begin_array(j);
+        tl_json_string(j, skipped);
+        tl_json_end_array(j);
+    } else {
+        write_notes(j, r);
+    }
+    if (!skipped && r->ok) {
         tl_json_key(j, "maxAlign");         tl_json_int(j, (long long)r->max_align);
         tl_json_key(j, "pages");            tl_json_int(j, r->pages);
         tl_json_key(j, "execPages");        tl_json_int(j, r->pages_exec);
@@ -285,7 +293,7 @@ char *husk_tl_scan(const char *const *paths, int count)
     bool abis[NABIS] = { false };
     long long dex_count = 0, dex_bytes = 0;
     bool manifest = false;
-    int arm64_libs = 0, arm64_trouble = 0;
+    int arm64_libs = 0, arm64_trouble = 0, arm64_unchecked = 0;
     engine_scan eng;
     memset(&eng, 0, sizeof(eng));
     nameset *own = calloc(1, sizeof(*own)), *needed = calloc(1, sizeof(*needed));
@@ -327,9 +335,8 @@ char *husk_tl_scan(const char *const *paths, int count)
             note_engine(&eng, file);
             if (abi != ABI_ARM64) {
                 if (abi == 1 || abi == 2) {
-                    memset(rep, 0, sizeof(*rep));
-                    rep->ok = true;
-                    write_library(&j, base_name(paths[p]), abi, file, e, rep);
+                    write_library(&j, base_name(paths[p]), abi, file, e, NULL,
+                                  "32-bit ARM: the scanner only analyses arm64 libraries.");
                 }
                 continue;
             }
@@ -339,12 +346,13 @@ char *husk_tl_scan(const char *const *paths, int count)
             size_t len;
             bool owned;
             char derr[160] = "";
+            const char *skipped = NULL;
             if (e->usize > HUGE_LIB) {
                 /* Minecraft's library is 350 MB: unpacking it only to count its instructions would cost more memory than the
                  * game itself needs while the app is on screen. The runtime meets it when it loads it. */
                 memset(rep, 0, sizeof(*rep));
-                rep->ok = true;
                 rep->packing = "none";
+                skipped = "Larger than 192 MiB: not unpacked, so not analysed.";
             } else if (tl_zip_data(&z, e, LIB_LIMIT, &data, &len, &owned, derr, sizeof(derr))) {
                 tl_elf_analyze(data, len, rep);
                 static const char u6[] = "UnityPlayerForActivityOrService";
@@ -364,10 +372,12 @@ char *husk_tl_scan(const char *const *paths, int count)
              * Duolingo) ships a libmain without it, and is an ordinary app around it */
             if (!strcmp(file, "libmain.so") && !rep->exports_jni_onload) eng.unity_library = true;
             arm64_libs++;
-            if (strcmp(lib_status(rep), "ok") != 0) {
+            if (skipped) {
+                arm64_unchecked++;
+            } else if (strcmp(lib_status(rep), "ok") != 0) {
                 arm64_trouble++;
             }
-            write_library(&j, base_name(paths[p]), abi, file, e, rep);
+            write_library(&j, base_name(paths[p]), abi, file, e, rep, skipped);
         }
         tl_zip_close(&z);
     }
@@ -405,6 +415,11 @@ char *husk_tl_scan(const char *const *paths, int count)
         verdict = "native";
         snprintf(summary, sizeof(summary), "A Unity game: Husk's native runtime loads its %d arm64 libraries itself, "
                  "including the %d that use tricks the older loader could not handle.", arm64_libs, arm64_trouble);
+    } else if (abis[ABI_ARM64] && arm64_trouble == 0 && arm64_unchecked > 0) {
+        verdict = "native";
+        snprintf(summary, sizeof(summary), "arm64 native code. %d of %d librar%s too large to be checked; "
+                 "no problem was found in the rest.", arm64_unchecked, arm64_libs,
+                 arm64_libs == 1 ? "y was" : "ies were");
     } else if (abis[ABI_ARM64] && arm64_trouble == 0) {
         verdict = "native";
         snprintf(summary, sizeof(summary), "arm64 native code, and every library maps "
