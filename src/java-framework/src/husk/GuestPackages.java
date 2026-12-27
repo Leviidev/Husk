@@ -107,8 +107,12 @@ public final class GuestPackages {
         try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(apk)) {
             java.util.zip.ZipEntry e = z.getEntry("AndroidManifest.xml");
             if (e == null) return new Ver(code, name);
-            byte[] d = z.getInputStream(e).readAllBytes();
-            XmlBlock.Parser p = new XmlBlock(d, "AndroidManifest.xml").newParser();
+            java.io.ByteArrayOutputStream d = new java.io.ByteArrayOutputStream();
+            try (java.io.InputStream in = z.getInputStream(e)) {
+                byte[] b = new byte[8192];
+                for (int n; (n = in.read(b)) > 0;) d.write(b, 0, n);
+            }
+            XmlBlock.Parser p = new XmlBlock(d.toByteArray(), "AndroidManifest.xml").newParser();
             int t;
             while ((t = p.next()) != XmlPullParser.END_DOCUMENT) {
                 if (t != XmlPullParser.START_TAG || !"manifest".equals(p.getName())) continue;

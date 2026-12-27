@@ -488,7 +488,7 @@ static void scan_guest_packages(void)
     pthread_mutex_lock(&g_pkgs_lock);
     if (g_pkgs_ready) { pthread_mutex_unlock(&g_pkgs_lock); return; }
     char walk[600];
-    snprintf(walk, sizeof(walk), "%s", H.data);
+    snprintf(walk, sizeof(walk), "%s", H.host);
     char root[600] = "";
     for (int up = 0; up < 4 && walk[0]; up++) {
         char pkgf[700];
