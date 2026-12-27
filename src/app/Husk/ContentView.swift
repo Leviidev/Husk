@@ -488,11 +488,6 @@ struct ContentView: View {
         // network round trip, and nothing on this screen should wait for it.
         Task { await guest.checkForUpdates() }
 
-        if JITBootstrap.android17HasMemory {
-            JITBootstrap.prewarm()   // only sends away a debugger that has attached since
-            return
-        }
-
         if !JITBootstrap.ready {
             HuskLog.log("ui", "no JIT yet; waiting for a debugger")
             return

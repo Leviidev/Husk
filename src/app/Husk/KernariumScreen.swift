@@ -14,6 +14,12 @@ enum KernariumRun {
     static var started = false
     static var needsRelaunch = false
 
+    /// Whether Android 17 can start in this run of Husk. Not while JIT is being turned on either: it would claim its region, or
+    /// its debugger attach, in the middle of the boot.
+    static var hasRoom: Bool {
+        !JITCoordinator.shared.busy && !JITBootstrap.debuggerWaiting && HuskKernariumHasRoom()
+    }
+
     private static let startNextKey = "husk.kernarium.startNext"
     /// This launch is the one Husk was closed for.
     private(set) static var resumed = false
@@ -160,7 +166,7 @@ struct KernariumScreen: View {
         guard !KernariumRun.started else { return }
         if let why = KernariumGuest.unavailable { return end(why) }
         guard KernariumRelease.installed else { return end("Android 17 is not downloaded yet.") }
-        guard HuskKernariumHasRoom() else {
+        guard KernariumRun.hasRoom else {
             KernariumRun.startNextLaunch()
             return end(KernariumRun.relaunchMessage)
         }
