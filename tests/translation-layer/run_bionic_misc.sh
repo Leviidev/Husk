@@ -7,3 +7,6 @@ OUT=${OUT:-$(mktemp -d)}
 cc -std=gnu11 -O2 -Wall -Wextra -Werror -fno-builtin -I"$SRC" -o "$OUT/bionic_misc_test" \
     "$HERE/bionic_misc_test.c" "$SRC/husk-tl-bionic-misc.c" -lm
 "$OUT/bionic_misc_test"
+cc -std=gnu11 -O2 -Wall -Wextra -Werror -I"$SRC" -o "$OUT/bionic_sync_test" \
+    "$HERE/bionic_sync_test.c" "$SRC/husk-tl-bionic-sync.c" -lpthread
+"$OUT/bionic_sync_test"
