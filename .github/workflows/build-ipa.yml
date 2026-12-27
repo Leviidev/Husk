@@ -1,0 +1,43 @@
+name: Build IPA
+
+# Compiles the app on top of the prebuilt parts of an official Husk release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          brew install xcodegen qemu
+          rustup target add aarch64-apple-ios
+
+      - name: Prebuilt parts
+        run: bash scripts/fetch_prebuilt_from_release.sh
+
+      - name: Pairing library
+        run: bash scripts/build_rppairing_ios.sh
+
+      - name: App and IPA
+        run: |
+          mkdir -p build
+          bash scripts/package_ipa.sh "$PWD/build/Husk.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Husk-ipa
+          path: build/Husk.ipa
+
+      - name: Build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: /tmp/husk_ipa/build.log
