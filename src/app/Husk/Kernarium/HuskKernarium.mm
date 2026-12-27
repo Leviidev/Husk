@@ -2,6 +2,7 @@
 #import "HuskKernarium.h"
 
 #include <dlfcn.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -75,12 +76,24 @@ NSString *HuskKernariumSelect(void) {
     return nil;
 }
 
+/// What upstream counts beside the guest's RAM when it sizes one: the application's own ceiling, the
+/// engine's memory beyond its cache and the headroom left unused, in MiB (`launch_memory_set`,
+/// darwin/runtime/guest_memory_budget.hpp). At zero a 4 GiB iPad plans a 3 GiB guest, which iOS
+/// ends while Android starts.
+static const uint32_t HuskApplicationMiB = 64;
+static const uint32_t HuskEngineMiB = 320;
+static const uint32_t HuskHeadroomMiB = 149;
+
 uint32_t HuskKernariumGuestMemoryMiB(uint32_t wanted, uint32_t processors) {
     if (!huskApi || wanted < 1536) return 0;
     for (uint32_t mib = wanted - wanted % 512; mib >= 1536; mib -= 512) {
         kernarium_runtime_gpu_budget plan = {0};
         plan.struct_size = sizeof(plan);
-        if (huskApi->plan_gpu_budget(mib, processors, 0, 0, 0, &plan) != 0) continue;
+        if (huskApi->plan_gpu_budget(mib, processors, HuskApplicationMiB, HuskEngineMiB,
+                                     HuskHeadroomMiB, &plan) != 0) continue;
+        fprintf(stderr, "kernarium: %u MiB guest: limit %llu MiB, %llu MiB left for the GPU%s\n", mib,
+                plan.process_limit_bytes >> 20, plan.available_bytes >> 20,
+                plan.short_of_floor ? ", too little" : "");
         if (plan.short_of_floor) continue;
         return mib;
     }
@@ -101,6 +114,9 @@ int HuskKernariumRun(MTKView *view, HuskKernariumRequest request) {
     boot.android_data_disk_path = request.dataDiskPath;
     boot.android_release_path = request.releasePath;
     boot.android_data_gib = request.dataGiB;
+    boot.gpu_budget_application_mib = HuskApplicationMiB;
+    boot.gpu_budget_engine_mib = HuskEngineMiB;
+    boot.gpu_budget_headroom_mib = HuskHeadroomMiB;
     boot.use_jit = KERNARIUM_RUNTIME_ENGINE_GADGETS;
     boot.android_camera_mode = KERNARIUM_RUNTIME_ANDROID_CAMERA_BLOCKED;
     return huskApi->run(view, &boot);
@@ -114,6 +130,17 @@ int HuskKernariumMirrorFrames(HuskKernariumFrameCallback callback, void *context
 
 void HuskKernariumSetGPUHold(int held) {
     if (huskApi && huskApi->set_gpu_hold) huskApi->set_gpu_hold(held);
+}
+
+void HuskKernariumTouch(uint32_t slot, double x, double y, int pressed) {
+    if (!huskApi || !huskApi->send_touch) return;
+    const double range = KERNARIUM_RUNTIME_TOUCH_MAXIMUM;
+    huskApi->send_touch(slot, (uint32_t)(fmin(fmax(x, 0), 1) * range), (uint32_t)(fmin(fmax(y, 0), 1) * range),
+                        pressed);
+}
+
+void HuskKernariumCancelTouch(uint32_t slot) {
+    if (huskApi && huskApi->cancel_touch) huskApi->cancel_touch(slot);
 }
 
 void HuskKernariumRequestStop(void) {

@@ -69,6 +69,13 @@ int HuskKernariumMirrorFrames(HuskKernariumFrameCallback callback, void *context
 /// ordinary one; it waits, two seconds at most, for a running camera video to stop.
 void HuskKernariumSetGPUHold(int held);
 
+/// Moves (`pressed` nonzero) or lifts the contact in `slot`, 0 through 9, on the guest's touchscreen.
+/// `x` and `y` are fractions of the guest's display.
+void HuskKernariumTouch(uint32_t slot, double x, double y, int pressed);
+
+/// Withdraws a contact iOS took over, so the guest sees a cancelled touch and not a tap.
+void HuskKernariumCancelTouch(uint32_t slot);
+
 /// Asks the running guest to stop. The `HuskKernariumRun` call returns shortly after.
 void HuskKernariumRequestStop(void);
 

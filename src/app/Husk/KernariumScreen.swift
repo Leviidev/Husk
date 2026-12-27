@@ -56,6 +56,54 @@ private struct KernariumMetalSurface: UIViewRepresentable {
     }
 }
 
+/// The guest's touchscreen, over its display. Each finger keeps one of the runtime's ten slots until it lifts.
+private struct KernariumTouchSurface: UIViewRepresentable {
+    final class TouchView: UIView {
+        private var slots: [ObjectIdentifier: UInt32] = [:]
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            for touch in touches {
+                guard let slot = (0..<UInt32(10)).first(where: { !slots.values.contains($0) }) else { return }
+                slots[ObjectIdentifier(touch)] = slot
+                send(touch, slot, pressed: true)
+            }
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            for touch in touches {
+                if let slot = slots[ObjectIdentifier(touch)] { send(touch, slot, pressed: true) }
+            }
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            for touch in touches {
+                if let slot = slots.removeValue(forKey: ObjectIdentifier(touch)) { send(touch, slot, pressed: false) }
+            }
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            for touch in touches {
+                if let slot = slots.removeValue(forKey: ObjectIdentifier(touch)) { HuskKernariumCancelTouch(slot) }
+            }
+        }
+
+        private func send(_ touch: UITouch, _ slot: UInt32, pressed: Bool) {
+            guard bounds.width > 0, bounds.height > 0 else { return }
+            let point = touch.location(in: self)
+            HuskKernariumTouch(slot, point.x / bounds.width, point.y / bounds.height, pressed ? 1 : 0)
+        }
+    }
+
+    func makeUIView(context: Context) -> TouchView {
+        let view = TouchView()
+        view.isMultipleTouchEnabled = true
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ view: TouchView, context: Context) {}
+}
+
 /// Boots one guest, and says on screen how far it got until the guest draws over it.
 struct KernariumScreen: View {
     @State private var status = "Preparing the runtime…"
@@ -67,6 +115,7 @@ struct KernariumScreen: View {
             Color.black.ignoresSafeArea()
             if KernariumLab.available {
                 KernariumMetalSurface().ignoresSafeArea()
+                KernariumTouchSurface().ignoresSafeArea()
             }
             if showStatus {
                 VStack(spacing: 12) {
