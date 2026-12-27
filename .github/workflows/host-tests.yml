@@ -19,3 +19,5 @@ jobs:
           sudo apt-get install -y clang lld llvm zlib1g-dev gcc-aarch64-linux-gnu qemu-user
       - name: Scanner, page planner and device checks
         run: bash tests/translation-layer/run.sh
+      - name: Added libc entries
+        run: sh tests/translation-layer/run_bionic_misc.sh
