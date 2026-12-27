@@ -38,9 +38,9 @@ struct ContentView: View {
     @ObservedObject private var updates = AppUpdates.shared
     @State private var showWhatsNew = false
     @AppStorage(Holiday.key) private var holiday = true
-    /// Husk 3.5 opens onto the home screen instead of onto the tabs. On unless
-    /// someone turned it off in Settings > Appearance.
-    @AppStorage(Springboard.key) private var homeScreen = true
+    /// Whether Husk opens onto the home screen instead of onto the tabs. Off unless
+    /// someone turned it on in Settings > Appearance.
+    @AppStorage(Springboard.key) private var homeScreen = false
     @ObservedObject private var springboard = SpringboardState.shared
     /// What is hidden from the Library is hidden from the home screen too, as soon as it is hidden.
     @ObservedObject private var organizer = LibraryOrganizer.shared
@@ -92,7 +92,7 @@ struct ContentView: View {
                 Snowfall().ignoresSafeArea()
             }
 
-            // The home screen: what Husk opens onto from 3.5 on.
+            // The home screen, when it has been turned on.
             //
             // Over the tabs rather than in place of them, for the same reason the
             // guest is over them: nothing underneath is torn down, so an icon is a
