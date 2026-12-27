@@ -93,6 +93,8 @@ struct TLAppSettings: Codable, Equatable {
     var haptics = true
     /// Geometry Dash only: load Geode, its mod loader (Geode.swift).
     var geode = false
+    /// Java apps that draw in their own window (Ren'Py games): each frame is shown before the next is drawn.
+    var frameSync = false
 
     init() {}
 
@@ -109,6 +111,7 @@ struct TLAppSettings: Codable, Equatable {
         padOpacity = try c.decodeIfPresent(Double.self, forKey: .padOpacity) ?? 1.0
         haptics = try c.decodeIfPresent(Bool.self, forKey: .haptics) ?? true
         geode = try c.decodeIfPresent(Bool.self, forKey: .geode) ?? false
+        frameSync = try c.decodeIfPresent(Bool.self, forKey: .frameSync) ?? false
         window = try c.decodeIfPresent(WindowMode.self, forKey: .window) ?? .auto
     }
 
@@ -215,6 +218,18 @@ struct TLAppSettingsView: View {
             } footer: {
                 Text("The game starts with nothing over it: no bar, no controller, no readout. Tap with three fingers at once to bring "
                    + "the bar back, and again to hide it. The Hide button in the bar does the same while playing.")
+            }
+
+            if app.screenEngine == .java, app.report?.engine != "libGDX" {
+                Section {
+                    Toggle("Wait for each frame", isOn: $settings.frameSync)
+                } header: {
+                    Text("Graphics Fixes")
+                } footer: {
+                    Text("Turn this on if the picture goes black or breaks into misplaced pieces, as it can in Ren'Py games. The game "
+                       + "waits for each frame to be shown before it draws the next, which can make it a little slower. Applies the "
+                       + "next time the game is opened.")
+                }
             }
 
             if app.packageName == GeodeSupport.gamePackage {

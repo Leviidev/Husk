@@ -677,6 +677,7 @@ static struct {
     EGLDisplay dpy; EGLConfig cfg; EGLContext ui; bool es3, ready;
     /* the frame to show: a shared texture, or pixels (bottom row first) */
     uint32_t tex; uint8_t *px; int pw, ph; int x, y, w, h; uint64_t seq; bool on;
+    uint64_t shown;                 /* the last seq the render thread has put on the screen */
 } E2 = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER };
 
 static bool e2_wait_ready(void)
@@ -877,6 +878,15 @@ static void app_frame_draw(overlay *o, overlay *up, int vw, int vh)
 }
 /* For EGL: whether this runtime's compositor holds the screen, and an app's own EGL window's frame for it (NULL: no longer shown) */
 bool tl_javaapp_compositing(void) { pthread_mutex_lock(&E2.lk); bool r = E2.ready; pthread_mutex_unlock(&E2.lk); return r; }
+static atomic_bool g_frame_sync;
+void tl_javaapp_set_frame_sync(bool on)
+{
+    if (atomic_exchange(&g_frame_sync, on) != on) tl_log_line("javaapp: the app %s for its frame to be shown", on ? "waits" : "does not wait");
+}
+/* With frame sync on, the app thread waits here, inside its swap, until the render thread has drawn the frame. ANGLE numbers a command
+ * buffer when it is made but takes every lower number for finished when one finishes: had the render thread made its buffer after the
+ * app made its next one, and finished before that was even submitted, ANGLE would reuse the memory the draws of the app still read
+ * (triangles in the wrong place) and read a frame back before it was drawn (black). In the swap the app has nothing unsubmitted. */
 void tl_javaapp_app_pixels(const void *px, int w, int h)
 {
     pthread_mutex_lock(&E2.lk);
@@ -886,10 +896,28 @@ void tl_javaapp_app_pixels(const void *px, int w, int h)
     if (E2.px) memcpy(E2.px, px, n);
     E2.pw = w; E2.ph = h; E2.tex = 0;
     E2.x = 0; E2.y = 0; E2.w = A.cfg.width; E2.h = A.cfg.height;
-    E2.on = true; E2.seq++;
+    E2.on = true;
+    uint64_t mine = ++E2.seq;
+    pthread_cond_broadcast(&E2.cv);
+    int64_t until = now_ns() + 250000000ll;     /* no longer: the render thread may be held up by the screen */
+    while (atomic_load(&g_frame_sync) && E2.shown < mine && !atomic_load(&A.paused) && !atomic_load(&A.ended)) {
+        int64_t left = until - now_ns();
+        if (left <= 0) break;
+        struct timespec ts = { 0, (long)left };
+        pthread_cond_timedwait_relative_np(&E2.cv, &E2.lk, &ts);
+    }
     pthread_mutex_unlock(&E2.lk);
 }
 static uint64_t app_frame_seq(void) { pthread_mutex_lock(&E2.lk); uint64_t q = E2.seq; pthread_mutex_unlock(&E2.lk); return q; }
+static void app_frame_shown(uint64_t q) { pthread_mutex_lock(&E2.lk); E2.shown = q; pthread_cond_broadcast(&E2.cv); pthread_mutex_unlock(&E2.lk); }
+/* Sleep ns, or until the app has a frame after seq. */
+static void app_frame_wait(uint64_t seq, long ns)
+{
+    struct timespec ts = { 0, ns };
+    pthread_mutex_lock(&E2.lk);
+    if (E2.seq == seq) pthread_cond_timedwait_relative_np(&E2.cv, &E2.lk, &ts);
+    pthread_mutex_unlock(&E2.lk);
+}
 static bool app_frame_on(void) { pthread_mutex_lock(&E2.lk); bool q = E2.on; pthread_mutex_unlock(&E2.lk); return q; }
 
 /*
@@ -934,6 +962,7 @@ static void *gl_main(void *arg)
     pthread_cond_broadcast(&E2.cv);
     pthread_mutex_unlock(&E2.lk);
     uint64_t app_seq = 0;
+    int held = 0;
     void (*clearColor)(float, float, float, float) = gl_fn("glClearColor");
     void (*clear)(uint32_t) = gl_fn("glClear");
     tl_log_line("javaapp: render thread ready (ES %d available), %dx%d", es3 ? 3 : 2, A.cfg.width, A.cfg.height);
@@ -974,7 +1003,11 @@ static void *gl_main(void *arg)
             }
         }
         const uint8_t *px; int fw, fh; bool any;
-        bool fresh = tl_ui_frame_take(&px, &fw, &fh, &any);
+        /* the views' new frame waits for the app's own next one, when it has a window (tl_javaapp_app_pixels), but not for long */
+        bool sync = atomic_load(&g_frame_sync);
+        bool hold = sync && !app && app_frame_on() && app_frame_seq() == app_seq && held < 6;
+        bool fresh = !hold && tl_ui_frame_take(&px, &fw, &fh, &any);
+        held = hold ? held + 1 : 0;
         if (fresh) {
             makeCurrent(dpy, surf, surf, ui);
             if (any) ov_upload(&ov, px, fw, fh);
@@ -1013,10 +1046,15 @@ static void *gl_main(void *arg)
             swapBuffers(dpy, surf);
             atomic_fetch_add(&A.frames, 1);
         }
+        if (app_fresh) app_frame_shown(q);
         next += 1000000000ll / 60;
         int64_t late = now_ns() - next;
         if (late > 100000000ll) next = now_ns();
-        else if (late < 0) { struct timespec ts = { 0, (long)(-late) }; nanosleep(&ts, NULL); }
+        else if (late < 0 && !sync) { struct timespec ts = { 0, (long)(-late) }; nanosleep(&ts, NULL); }
+        else if (late < 0) {
+            app_frame_wait(app_seq, (long)(-late));
+            if (now_ns() < next) next = now_ns();       /* woken by the app's frame: the next tick counts from it */
+        }
     }
     return NULL;
 }
