@@ -173,6 +173,7 @@ final class JITCoordinator: ObservableObject {
     static var trollStoreAuto: Bool { UserDefaults.standard.object(forKey: trollStoreAutoKey) as? Bool ?? true }
 
     func enableAtLaunchIfAsked() {
+        guard !JITBootstrap.android17Running else { return }
         if !autoTried, JITBootstrap.isInstalledWithTrollStore, Self.trollStoreAuto {
             autoTried = true
             guard !JITBootstrap.ready else { return }
@@ -197,6 +198,11 @@ final class JITCoordinator: ObservableObject {
         guard !JITBootstrap.ready else { return }
         error = nil
         connectionProblem = nil
+        if JITBootstrap.android17Running {
+            error = "Android 17 is using the memory JIT needs. Close Husk and open it again to turn JIT on."
+            showSetup = true
+            return
+        }
         switch resolvedMethod {
         case .automatic:
             assertionFailure("Automatic must resolve to a concrete JIT method")
@@ -360,8 +366,13 @@ final class JITCoordinator: ObservableObject {
             } else {
                 status = "JIT is on."
                 error = nil
-                attachGeneration += 1
                 log("built-in helper attached")
+                // Claim the region here, while the helper is still attached.
+                // SwiftUI onChange(of: attachGeneration) does not run evaluate()
+                // on iPadOS 27 before the extension is suspended, so MAP_JIT never
+                // happens if we only bump the generation.
+                JITBootstrap.prewarm()
+                attachGeneration += 1
             }
         }
 

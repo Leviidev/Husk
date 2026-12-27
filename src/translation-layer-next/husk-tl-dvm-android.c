@@ -216,7 +216,7 @@ NAT(N_readAsset)
     jobj *arr = tl_jni_new_prim_array('B', (uint32_t)len);
     arr->refs = 1u << 30;
     memcpy(arr->arr.data, d, len);
-    if (owned) free((void *)d);
+    tl_zip_release(d, owned);
     *ret = L(arr);
     return true;
 }
@@ -257,9 +257,8 @@ NAT(N_assetFd)
     (void)self;
     const tl_zip *z = NULL;
     const tl_zip_entry *e = asset_find(tl_jni_string(a[0].l), &z);
-    if (!e || e->method != 0) { *ret = J(-1); return true; }
-    const uint8_t *lh = z->map + e->local_offset;
-    uint64_t data = e->local_offset + 30 + (lh[26] | lh[27] << 8) + (lh[28] | lh[29] << 8);
+    uint64_t data;
+    if (!e || e->method != 0 || !tl_zip_data_offset(z, e, &data)) { *ret = J(-1); return true; }
     int fd = z == tl_ld_apk_at(0) ? open(A.apk, O_RDONLY) : dup(z->fd);
     *ret = J(fd < 0 ? -1 : ((int64_t)fd << 40) | (int64_t)data);
     return true;
@@ -275,8 +274,11 @@ NAT(N_requestRender) { (void)self; (void)a; (void)ret; atomic_store(&A.render_re
 NAT(N_setContentView) { (void)self; (void)ret; A.content = a[0].l; return true; }
 NAT(N_vibrate) { (void)self; (void)a; (void)ret; if (A.cfg.vibrate) A.cfg.vibrate((int)a[0].j); return true; }
 NAT(N_openUrl) { (void)self; (void)ret; const char *u = tl_jni_string(a[0].l); tl_log_line("javaapp: open %s", u ? u : "?"); if (A.cfg.open_url && u) A.cfg.open_url(u); return true; }
+/* Process.killProcess with an activity of the app's own on its way: JNI methods bind to the libraries loaded from here on */
+NAT(N_processRestarted) { (void)self; (void)a; (void)ret; void tl_ld_jni_restart(void); tl_ld_jni_restart(); tl_log_line("javaapp: the app restarts its process; JNI methods bind to libraries loaded from now on"); return true; }
 NAT(N_exit) { (void)self; (void)a; (void)ret; tl_log_line("javaapp: the app finished"); atomic_store(&A.ended, true); return true; }
 NAT(N_uptimeNanos) { (void)self; (void)a; struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); *ret = J((int64_t)t.tv_sec * 1000000000ll + t.tv_nsec); return true; }
+NAT(N_registerProcessLoader) { (void)self; *ret = I(dvm_register_process_loader(a[0].l)); return true; }
 static void host_lifecycle(bool pause);      /* below, with Unity's command line */
 NAT(N_pollInput)
 {
@@ -355,7 +357,7 @@ NAT(N_readApkFile)
     jobj *arr = tl_jni_new_prim_array('B', (uint32_t)len);
     arr->refs = 1u << 30;
     memcpy(arr->arr.data, d, len);
-    if (owned) free((void *)d);
+    tl_zip_release(d, owned);
     *ret = L(arr);
     return true;
 }
@@ -365,9 +367,8 @@ NAT(N_apkFileFd)
     const char *n = tl_jni_string(a[1].l), *path;
     const tl_zip *z = apk_n(a[0].i, &path);
     const tl_zip_entry *e = z && n ? tl_zip_find(z, n) : NULL;
-    if (!e || e->method != 0) { *ret = J(-1); return true; }
-    const uint8_t *lh = z->map + e->local_offset;
-    uint64_t data = e->local_offset + 30 + (lh[26] | lh[27] << 8) + (lh[28] | lh[29] << 8);
+    uint64_t data;
+    if (!e || e->method != 0 || !tl_zip_data_offset(z, e, &data)) { *ret = J(-1); return true; }
     int fd = path && path[0] ? open(path, O_RDONLY) : dup(z->fd);
     *ret = J(fd < 0 ? -1 : ((int64_t)fd << 40) | (int64_t)data);
     return true;
@@ -473,7 +474,10 @@ NAT(N_startGL)
 {
     void tl_thread_altstack(void); tl_thread_altstack();
     (void)self; (void)ret;
-    if (A.gl_started) return true;
+    /* a second GLSurfaceView (an activity that replaced the first: DELTARUNE's chapters) takes the screen: the render thread sees
+       the new renderer and gives it a context of its own */
+    if (A.gl_started && A.gl_view == a[0].l) return true;
+    if (A.gl_started) tl_log_line("javaapp: a new GL view takes the screen");
     A.gl_version = a[2].i; A.gl_view = a[0].l;
     A.gl_started = true;
     /* the render thread picks it up; released after the version and view, so it never sees the renderer without them */
@@ -500,7 +504,9 @@ static const struct { const char *name, *sig; dvm_native_fn fn; } k_native[] = {
     { "vibrate", "(J)V", N_vibrate },
     { "openUrl", "(Ljava/lang/String;)V", N_openUrl },
     { "exit", "()V", N_exit },
+    { "processRestarted", "()V", N_processRestarted },
     { "uptimeNanos", "()J", N_uptimeNanos },
+    { "registerProcessLoader", "(Ljava/lang/ClassLoader;)Z", N_registerProcessLoader },
     { "readApkFile", "(ILjava/lang/String;)[B", N_readApkFile },
     { "splitPaths", "()[Ljava/lang/String;", N_splitPaths },
     { "nativeLooperPrepare", "()V", N_looperPrepare },
@@ -681,6 +687,7 @@ static struct {
     EGLDisplay dpy; EGLConfig cfg; EGLContext ui; bool es3, ready;
     /* the frame to show: a shared texture, or pixels (bottom row first) */
     uint32_t tex; uint8_t *px; int pw, ph; int x, y, w, h; uint64_t seq; bool on;
+    uint64_t shown;                 /* the last seq the render thread has put on the screen */
 } E2 = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER };
 
 static bool e2_wait_ready(void)
@@ -881,6 +888,15 @@ static void app_frame_draw(overlay *o, overlay *up, int vw, int vh)
 }
 /* For EGL: whether this runtime's compositor holds the screen, and an app's own EGL window's frame for it (NULL: no longer shown) */
 bool tl_javaapp_compositing(void) { pthread_mutex_lock(&E2.lk); bool r = E2.ready; pthread_mutex_unlock(&E2.lk); return r; }
+static atomic_bool g_frame_sync;
+void tl_javaapp_set_frame_sync(bool on)
+{
+    if (atomic_exchange(&g_frame_sync, on) != on) tl_log_line("javaapp: the app %s for its frame to be shown", on ? "waits" : "does not wait");
+}
+/* With frame sync on, the app thread waits here, inside its swap, until the render thread has drawn the frame. ANGLE numbers a command
+ * buffer when it is made but takes every lower number for finished when one finishes: had the render thread made its buffer after the
+ * app made its next one, and finished before that was even submitted, ANGLE would reuse the memory the draws of the app still read
+ * (triangles in the wrong place) and read a frame back before it was drawn (black). In the swap the app has nothing unsubmitted. */
 void tl_javaapp_app_pixels(const void *px, int w, int h)
 {
     pthread_mutex_lock(&E2.lk);
@@ -890,7 +906,16 @@ void tl_javaapp_app_pixels(const void *px, int w, int h)
     if (E2.px) memcpy(E2.px, px, n);
     E2.pw = w; E2.ph = h; E2.tex = 0;
     E2.x = 0; E2.y = 0; E2.w = A.cfg.width; E2.h = A.cfg.height;
-    E2.on = true; E2.seq++;
+    E2.on = true;
+    uint64_t mine = ++E2.seq;
+    pthread_cond_broadcast(&E2.cv);
+    int64_t until = now_ns() + 250000000ll;     /* no longer: the render thread may be held up by the screen */
+    while (atomic_load(&g_frame_sync) && E2.shown < mine && !atomic_load(&A.paused) && !atomic_load(&A.ended)) {
+        int64_t left = until - now_ns();
+        if (left <= 0) break;
+        struct timespec ts = { 0, (long)left };
+        pthread_cond_timedwait_relative_np(&E2.cv, &E2.lk, &ts);
+    }
     pthread_mutex_unlock(&E2.lk);
 }
 /* Unity 6's frames on the GPU: the GL context its EGL window draws with shares texture objects with the Java UI compositor, so
@@ -921,6 +946,15 @@ void tl_javaapp_app_texture(unsigned tex, int w, int h)
 }
 
 static uint64_t app_frame_seq(void) { pthread_mutex_lock(&E2.lk); uint64_t q = E2.seq; pthread_mutex_unlock(&E2.lk); return q; }
+static void app_frame_shown(uint64_t q) { pthread_mutex_lock(&E2.lk); E2.shown = q; pthread_cond_broadcast(&E2.cv); pthread_mutex_unlock(&E2.lk); }
+/* Sleep ns, or until the app has a frame after seq. */
+static void app_frame_wait(uint64_t seq, long ns)
+{
+    struct timespec ts = { 0, ns };
+    pthread_mutex_lock(&E2.lk);
+    if (E2.seq == seq) pthread_cond_timedwait_relative_np(&E2.cv, &E2.lk, &ts);
+    pthread_mutex_unlock(&E2.lk);
+}
 static bool app_frame_on(void) { pthread_mutex_lock(&E2.lk); bool q = E2.on; pthread_mutex_unlock(&E2.lk); return q; }
 
 /*
@@ -965,18 +999,29 @@ static void *gl_main(void *arg)
     pthread_cond_broadcast(&E2.cv);
     pthread_mutex_unlock(&E2.lk);
     uint64_t app_seq = 0;
+    int held = 0;
     void (*clearColor)(float, float, float, float) = gl_fn("glClearColor");
     void (*clear)(uint32_t) = gl_fn("glClear");
     tl_log_line("javaapp: render thread ready (ES %d available), %dx%d", es3 ? 3 : 2, A.cfg.width, A.cfg.height);
 
-    jobj *gl10 = NULL;
+    jobj *gl10 = NULL, *app_renderer = NULL, *app_view = NULL;
     jvalue p1[1];
+    unsigned (*destroyContext)(EGLDisplay, EGLContext) = tl_egl_resolve("eglDestroyContext");
     int64_t next = now_ns();
     while (!atomic_load(&A.ended)) {
         if (atomic_load(&A.paused)) { usleep(20000); next = now_ns(); continue; }
         bool drew = false;
         /* the app's renderer, once its GLSurfaceView is on screen */
-        if (__atomic_load_n(&A.gl_renderer, __ATOMIC_ACQUIRE) && !app) {
+        jobj *want = __atomic_load_n(&A.gl_renderer, __ATOMIC_ACQUIRE);
+        if (want && app && want != app_renderer) {
+            /* another view's renderer: the old context goes with the old view, as with GLThread's EGL teardown */
+            makeCurrent(dpy, surf, surf, ui);
+            if (destroyContext) destroyContext(dpy, app);
+            app = NULL;
+            tl_log_line("javaapp: the previous GL context is released for the new view");
+        }
+        if (want && !app) {
+            app_renderer = want; app_view = A.gl_view;   /* the view and renderer startGL gave together */
             /* GLSurfaceView's default is OpenGL ES 1 (fixed function, through ANGLE's ES1 front end); 2 and 3 as asked */
             int es = A.gl_version >= 3 && es3 ? 3 : A.gl_version <= 1 ? 1 : 2;
             const EGLint attr[] = { 0x3098, es, EGL_NONE };
@@ -996,16 +1041,20 @@ static void *gl_main(void *arg)
                 jobj *eglcfg = cfgc ? dvm_new_object(cfgc) : NULL;
                 if (eglcfg) dvm_slots(eglcfg);
                 jvalue p2[2] = { L(gl10), L(eglcfg) };
-                tl_jni_call(A.gl_renderer, "onSurfaceCreated", "(Ljavax/microedition/khronos/opengles/GL10;Ljavax/microedition/khronos/egl/EGLConfig;)V", p2);
+                tl_jni_call(app_renderer, "onSurfaceCreated", "(Ljavax/microedition/khronos/opengles/GL10;Ljavax/microedition/khronos/egl/EGLConfig;)V", p2);
                 if (tl_jni_pending()) log_pending("onSurfaceCreated");
                 jvalue p3[3] = { L(gl10), I(A.cfg.width), I(A.cfg.height) };
-                tl_jni_call(A.gl_renderer, "onSurfaceChanged", "(Ljavax/microedition/khronos/opengles/GL10;II)V", p3);
+                tl_jni_call(app_renderer, "onSurfaceChanged", "(Ljavax/microedition/khronos/opengles/GL10;II)V", p3);
                 if (tl_jni_pending()) log_pending("onSurfaceChanged");
                 p1[0] = L(gl10);
             }
         }
         const uint8_t *px; int fw, fh; bool any;
-        bool fresh = tl_ui_frame_take(&px, &fw, &fh, &any);
+        /* the views' new frame waits for the app's own next one, when it has a window (tl_javaapp_app_pixels), but not for long */
+        bool sync = atomic_load(&g_frame_sync);
+        bool hold = sync && !app && app_frame_on() && app_frame_seq() == app_seq && held < 6;
+        bool fresh = !hold && tl_ui_frame_take(&px, &fw, &fh, &any);
+        held = hold ? held + 1 : 0;
         if (fresh) {
             makeCurrent(dpy, surf, surf, ui);
             if (any) ov_upload(&ov, px, fw, fh);
@@ -1014,22 +1063,25 @@ static void *gl_main(void *arg)
         }
         if (app) {
             makeCurrent(dpy, surf, surf, app);
-            jvalue draw = tl_jni_call(A.gl_view, "huskBeginFrame", "()Z", NULL);
+            jvalue draw = tl_jni_call(app_view, "huskBeginFrame", "()Z", NULL);
             if (tl_jni_pending()) log_pending("a queued GL event");
             /* the view's surface changed size (laid out again: the app hid the bars, or turned): onSurfaceChanged again, as GLThread does */
-            jvalue rs = tl_jni_call(A.gl_view, "huskTakeResize", "()J", NULL);
+            jvalue rs = tl_jni_call(app_view, "huskTakeResize", "()J", NULL);
             if (tl_jni_pending()) log_pending("huskTakeResize");
             if (rs.j) {
                 jvalue p3[3] = { L(gl10), I((int)(rs.j >> 32)), I((int)(rs.j & 0xffffffff)) };
                 tl_log_line("javaapp: the GL view is now %dx%d", (int)(rs.j >> 32), (int)(rs.j & 0xffffffff));
-                tl_jni_call(A.gl_renderer, "onSurfaceChanged", "(Ljavax/microedition/khronos/opengles/GL10;II)V", p3);
+                tl_jni_call(app_renderer, "onSurfaceChanged", "(Ljavax/microedition/khronos/opengles/GL10;II)V", p3);
                 if (tl_jni_pending()) log_pending("onSurfaceChanged");
                 draw.z = true;
             }
             /* a new frame of views needs the scene under it again: what was swapped is gone */
             if (draw.z || fresh || atomic_exchange(&A.render_requested, false)) {
-                tl_jni_call(A.gl_renderer, "onDrawFrame", "(Ljavax/microedition/khronos/opengles/GL10;)V", p1);
-                if (tl_jni_pending()) log_pending("onDrawFrame");
+                /* through the view, which skips the frame while it is paused; and not for a view another has replaced */
+                if (__atomic_load_n(&A.gl_renderer, __ATOMIC_ACQUIRE) == app_renderer) {
+                    tl_jni_call(app_view, "huskDrawFrame", "(Ljavax/microedition/khronos/opengles/GL10;)V", p1);
+                    if (tl_jni_pending()) log_pending("onDrawFrame");
+                }
                 drew = true;
             }
         }
@@ -1044,10 +1096,15 @@ static void *gl_main(void *arg)
             swapBuffers(dpy, surf);
             atomic_fetch_add(&A.frames, 1);
         }
+        if (app_fresh) app_frame_shown(q);
         next += 1000000000ll / 60;
         int64_t late = now_ns() - next;
         if (late > 100000000ll) next = now_ns();
-        else if (late < 0) { struct timespec ts = { 0, (long)(-late) }; nanosleep(&ts, NULL); }
+        else if (late < 0 && !sync) { struct timespec ts = { 0, (long)(-late) }; nanosleep(&ts, NULL); }
+        else if (late < 0) {
+            app_frame_wait(app_seq, (long)(-late));
+            if (now_ns() < next) next = now_ns();       /* woken by the app's frame: the next tick counts from it */
+        }
     }
     return NULL;
 }
@@ -1230,7 +1287,7 @@ static bool libunity_has_mimalloc(void)
         const uint8_t *d; size_t n; bool owned; char err[160];
         if (!tl_zip_data(z, e, (size_t)1 << 30, &d, &n, &owned, err, sizeof(err))) { tl_log_line("unity: libunity.so: %s", err); return false; }
         bool has = memmem(d, n, marker, sizeof(marker) - 1) != NULL;
-        if (owned) free((void *)d);
+        tl_zip_release(d, owned);
         return has;
     }
     return false;

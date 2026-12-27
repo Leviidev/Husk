@@ -64,21 +64,30 @@ struct BootScreen: View {
                     .padding(.leading, 9)
                     .padding(.top, 18)
 
-                // The line that talks. Keyed on the index so each one fades
-                // into the next rather than snapping.
-                Text(Self.phrases[phrase % Self.phrases.count])
-                    .font(.system(size: 15))
-                    .foregroundStyle(Theme.textDim)
-                    .multilineTextAlignment(.center)
-                    .frame(height: 42)
-                    .padding(.horizontal, 30)
-                    .id(phrase)
-                    .transition(.opacity)
-                    .padding(.top, 10)
+                if let refusal = runner.startRefusal {
+                    // A start that will not happen says so, in the place the
+                    // progress bar would have been. Continuing to promise
+                    // "nearly there" over a guest that never starts is the one
+                    // thing a boot screen must not do.
+                    refusalView(refusal)
+                        .padding(.top, 18)
+                } else {
+                    // The line that talks. Keyed on the index so each one fades
+                    // into the next rather than snapping.
+                    Text(Self.phrases[phrase % Self.phrases.count])
+                        .font(.system(size: 15))
+                        .foregroundStyle(Theme.textDim)
+                        .multilineTextAlignment(.center)
+                        .frame(height: 42)
+                        .padding(.horizontal, 30)
+                        .id(phrase)
+                        .transition(.opacity)
+                        .padding(.top, 10)
 
-                progress
-                    .padding(.horizontal, 44)
-                    .padding(.top, 6)
+                    progress
+                        .padding(.horizontal, 44)
+                        .padding(.top, 6)
+                }
 
                 Spacer()
 
@@ -108,6 +117,25 @@ struct BootScreen: View {
             withAnimation(.easeInOut(duration: 0.45)) { phrase += 1 }
         }
         .animation(.easeInOut(duration: 0.3), value: now.timeIntervalSince(began) > 8)
+    }
+
+    /// What went wrong instead of a progress bar, and the way out of it.
+    private func refusalView(_ refusal: QemuStartRefusal) -> some View {
+        VStack(spacing: 10) {
+            Text(refusal.title)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.text)
+                .multilineTextAlignment(.center)
+            Text(refusal.detail)
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.textDim)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Close", action: onSkip)
+                .buttonStyle(.borderedProminent)
+                .padding(.top, 6)
+        }
+        .padding(.horizontal, 28)
     }
 
     private var progress: some View {

@@ -355,7 +355,7 @@ static void *b_AAssetManager_open(void *mgr, const char *name, int mode)
             uint8_t *b = malloc(n + sizeof(extra));
             if (b) {
                 memcpy(b, data, n); memcpy(b + n, extra, sizeof(extra) - 1);
-                if (owned) free((void *)data);
+                tl_zip_release(data, owned);
                 data = b; n += sizeof(extra) - 1; owned = true;
                 tl_log_line("unity: boot.config: Mimalloc disabled (JIT-less)");
             }
@@ -564,7 +564,7 @@ static const char *b_AAssetDir_getNextFileName(tl_assetdir *d) { return d && d->
 static void b_AAssetDir_close(tl_assetdir *d) { if (!d) return; for (size_t i = 0; i < d->n; i++) free(d->names[i]); free(d->names); free(d); }
 static unsigned long b_deflateBound(void *strm, unsigned long n) { (void)strm; return n + (n >> 12) + (n >> 14) + (n >> 25) + 13; }
 
-static void b_AAsset_close(tl_asset *a) { if (a) { free(a->owned); free(a); } }
+static void b_AAsset_close(tl_asset *a) { if (a) { tl_zip_release(a->data, a->owned != NULL); free(a); } }
 static int b_AAsset_read(tl_asset *a, void *buf, size_t n)
 {
     size_t left = a->len - a->pos;

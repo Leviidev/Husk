@@ -572,7 +572,7 @@ bool tl_dex_load_apk(tl_dex_context *ctx, const char *apk_path)
                         free(buf);
                     }
                 }
-                if (owned) free((void *)data_ptr);
+                tl_zip_release(data_ptr, owned);
             }
         }
     }

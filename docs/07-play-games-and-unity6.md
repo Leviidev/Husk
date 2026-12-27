@@ -37,7 +37,7 @@ keeps on its own server under the player's Play Games ID. What changed:
    without it the kernel ends the process. Read-only pages copied only for the dylib's layout are now marked (`mixed` 2), and
    adrp/adr/ldr-literal to them keep naming the image, as relocations (`image_addr`) and symbol lookups already did. Their
    bytes are the same in both places. Go libraries keep their data redirected (`data_page`), and JIT runs are unchanged.
-   `TL_AOT_VERSION` is 11, so converted libraries are made again. ITRTG now plays without JIT, offline.
+   `TL_AOT_VERSION` is 12, so converted libraries are made again. ITRTG now plays without JIT, offline.
 4. **Switching apps.** A phone that leaves an app takes its window's focus, pauses it and stops it, and reverses that on
    return. Husk's framework only paused and resumed it (`AppRunner.hostPause`). Unity tells the game about the focus
    (OnApplicationFocus), and a player that allows a resizable window pauses on onStop, not onPause, so ITRTG did not count

@@ -46,6 +46,8 @@ struct tl_jclass {
     tl_jclass *next;
     void *dvm;                         /* the interpreter's class (husk-tl-dvm.c), or NULL */
     _Atomic bool linking;              /* declared, its bytecode still being linked (by the thread holding the link lock) */
+    uint64_t nalloc, nbytes;           /* (__atomic builtins) */   /* objects of this class made, and roughly their bytes (tl_jni_alloc_report) */
+    uint64_t rep_n, rep_b;             /* the counts at the last report */
 };
 
 /* A class another thread is still linking: wait for it (returns at once on the linking thread itself). */
@@ -65,6 +67,8 @@ typedef struct tl_dvm_hooks {
     bool (*find_field)(tl_jclass *jc, const char *name, const char *sig, bool is_static, tl_jclass **decl, uint32_t *slot);
     /* Instance slots an object of the class needs. */
     uint32_t (*instance_slots)(tl_jclass *jc);
+    /* JNI FindClass from app-native code uses the invoking class's defining loader. */
+    tl_jclass *(*caller_class)(const char *name);
 } tl_dvm_hooks;
 extern const tl_dvm_hooks *tl_dvm;
 /* Called before native code's call into a method the Java runtime runs, with the object and the method; NULL: nothing is. Set

@@ -89,7 +89,7 @@ static jobj *command_line(void)
             list[n] = malloc(l + 1); memcpy(list[n], d + o, l); list[n][l] = 0; n++;
             o += l;
         }
-        if (owned) free((void *)d);
+        tl_zip_release(d, owned);
     }
     /* Godot 4 games exported for the Forward+ or Mobile renderer ask for Vulkan with an Android window surface, which MoltenVK
      * does not have, and then fail to make any display ("all display drivers failed"). Husk gives Godot a GL ES context, so run

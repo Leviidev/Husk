@@ -117,6 +117,12 @@ struct SettingsTab: View {
                 } header: {
                     Text("Android Emulator")
                 }
+
+                if HuskKernariumBundled() {
+                    Section {
+                        row(KernariumPage(), "cpu.fill", AndroidMark.green, "Android 17", "Experimental: a full Android on its own Linux kernel")
+                    }
+                }
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Settings")
@@ -435,6 +441,11 @@ struct PerformanceSettings: View {
                                  ? String(format: "%.0f fps", runner.fps) : "—")
                 DetailRow(label: "Guest screen",
                           value: "\(QemuRunner.lastGuestRes.w)×\(QemuRunner.lastGuestRes.h)")
+                // What the probe actually allowed. It is the number `-m` was
+                // given, so when a guest is smaller than this phone could once
+                // have run, this is where that shows.
+                DetailRow(label: "Guest memory",
+                          value: runner.lastGuestMiB > 0 ? "\(runner.lastGuestMiB) MiB" : "—")
             } header: {
                 Text("Now")
             }
@@ -1088,8 +1099,8 @@ struct AppearanceSettings: View {
     @State private var appIcon = HuskAppIcon.current
     @AppStorage(Theme.Appearance.key) private var appearance = Theme.Appearance.system
     @AppStorage(Holiday.key) private var holiday = true
-    /// Husk 3.5's home screen, which is what the app opens onto unless this is off.
-    @AppStorage(Springboard.key) private var homeScreen = true
+    /// Husk 3.5's home screen, which the app opens onto only when this is on.
+    @AppStorage(Springboard.key) private var homeScreen = false
     @ObservedObject private var theme = AppTheme.shared
     @Environment(\.colorScheme) private var scheme
     @State private var custom: Color = AppTheme.shared.accentColor
@@ -1123,8 +1134,8 @@ struct AppearanceSettings: View {
             } header: {
                 Text("Home Screen")
             } footer: {
-                Text("Husk opens onto a home screen of its own: every game and app as an icon, with a dock. "
-                   + "Turn this off to open onto the tabs instead. The tabs stay reachable either way, "
+                Text("Turn this on to open onto a home screen of its own, with every game and app as an icon "
+                   + "and a dock, instead of the tabs. The tabs stay reachable either way, "
                    + "from the Husk icon on the home screen.")
             }
 

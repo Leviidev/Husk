@@ -17,6 +17,7 @@ struct ContentView: View {
     /// Asking before full Android starts: it is the experimental part of Husk
     @State private var confirmAndroid = false
     @State private var showLogs = false
+    @State private var startingAndroid17 = false
     /// True while the guest's own screen is being shown instead of the library.
     /// Starts false: the tab UI is the home screen, and the guest -- including
     /// first boot's Android wizard, which runs underneath it -- is shown on
@@ -38,10 +39,12 @@ struct ContentView: View {
     @ObservedObject private var updates = AppUpdates.shared
     @State private var showWhatsNew = false
     @AppStorage(Holiday.key) private var holiday = true
-    /// Husk 3.5 opens onto the home screen instead of onto the tabs. On unless
-    /// someone turned it off in Settings > Appearance.
-    @AppStorage(Springboard.key) private var homeScreen = true
+    /// Whether Husk opens onto the home screen instead of onto the tabs. Off unless
+    /// someone turned it on in Settings > Appearance.
+    @AppStorage(Springboard.key) private var homeScreen = false
     @ObservedObject private var springboard = SpringboardState.shared
+    /// What is hidden from the Library is hidden from the home screen too, as soon as it is hidden.
+    @ObservedObject private var organizer = LibraryOrganizer.shared
     @State private var needsAccessibleReplica = Self.assistiveNavigationActive
     /// Whether Android's own pill is showing over a guest opened from the home
     /// screen: it holds the keyboard, the console and the way out, so it is put
@@ -90,7 +93,7 @@ struct ContentView: View {
                 Snowfall().ignoresSafeArea()
             }
 
-            // The home screen: what Husk opens onto from 3.5 on.
+            // The home screen, when it has been turned on.
             //
             // Over the tabs rather than in place of them, for the same reason the
             // guest is over them: nothing underneath is torn down, so an icon is a
@@ -208,6 +211,8 @@ struct ContentView: View {
                 }
             }
         }
+        // Husk was closed to start Android 17.
+        .fullScreenCover(isPresented: $startingAndroid17) { KernariumScreen { startingAndroid17 = false } }
         .sheet(isPresented: $showLogs) { LogView() }
         // A game that ended Husk last time: say so, with its report.
         .sheet(item: Binding(get: { showOnboarding ? nil : crash.pending }, set: { crash.pending = $0 }),
@@ -237,6 +242,8 @@ struct ContentView: View {
         .sheet(isPresented: rootSheet($router.showDownloads)) { DownloadsTab() }
         .sheet(isPresented: rootSheet($router.showProfile)) { ProfileView() }
         .sheet(isPresented: rootSheet($router.showImport)) { ImportView() }
+        // A folder's name, asked for from a Library item's long press.
+        .libraryFolderNaming()
         .task { await Account.shared.refresh() }
         // Pictures for the apps here: read the index on launch and whenever the set of apps changes.
         .task(id: showcasePackages) { showcase.refresh(for: showcasePackages) }
@@ -311,6 +318,22 @@ struct ContentView: View {
         // The built-in helper attaches while Husk stays in the foreground, so
         // there is no relaunch to trigger the region claim below; this is it.
         .onChange(of: jit.attachGeneration) { _ in evaluate() }
+        // A refused start is not a boot in progress.
+        //
+        // The runner has given up and said why; these are the flags that keep
+        // the library on "Starting Android…" and every Android page disabled, so
+        // they go back to not-started. Without this the refusal would be a
+        // message with no way forward: `start()` returns at `guard !started`
+        // from then on, and Start would do nothing for the rest of the session.
+        .onChange(of: runner.startRefusal) { refusal in
+            guard refusal != nil else { return }
+            HuskLog.log("ui", "the guest refused to start; the Start button is live again")
+            started = false
+            router.androidStarted = false
+            // The refusal is the outcome of this launch, not a start that died:
+            // it must not count against the next one.
+            AutoStart.end()
+        }
         // Asking rather than downloading. Two gigabytes over someone's cellular
         // connection is not a decision to make on their behalf.
         .alert(guest.update.title, isPresented: Binding(
@@ -326,8 +349,9 @@ struct ContentView: View {
             crash.checkPreviousRun()
             // the developer mass test: the last app's fate, then the next app (it clears a crash report it has written down)
             massTest.resume(crash: crash)
-            if crash.pending == nil, !massTest.active { router.resumeSwitch() }
-            if crash.pending == nil, WhatsNew.due { showWhatsNew = true }
+            startingAndroid17 = KernariumRun.takeStartNext() && !massTest.active
+            if crash.pending == nil, !massTest.active, !startingAndroid17 { router.resumeSwitch() }
+            if crash.pending == nil, !startingAndroid17, WhatsNew.due { showWhatsNew = true }
             router.openGuest = { showGuestScreen = true }
             router.startAndroid = { confirmAndroid = true }
             evaluate()
@@ -356,6 +380,8 @@ struct ContentView: View {
         springboardUp && !booting && !showOnboarding && !showWhatsNew && !confirmAndroid
     }
 
+    /// Hidden apps are left out (Launcher.items). PENDING: the Library's folders are not on the home screen yet -- what is in
+    /// a folder shows as its own icon here -- and neither is the way to the hidden apps.
     private var springboardEntries: [SpringboardEntry] {
         let apps = Launcher.items(store: tlStore, host: host).filter {
             switch $0 {
@@ -451,7 +477,7 @@ struct ContentView: View {
 
     private func evaluate() {
         // Before anything else wants JIT: the setting that turns it on as Husk opens.
-        jit.enableAtLaunchIfAsked()
+        if !KernariumRun.resumed { jit.enableAtLaunchIfAsked() }
         try? guest.prepareFirmware()
         guest.refresh()
         if AutoStart.readyAtLaunch == nil { AutoStart.readyAtLaunch = guest.state == .ready }

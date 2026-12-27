@@ -79,6 +79,8 @@ void husk_java_set_host(void (*keyboard)(int show, int input_type, int ime_optio
 void husk_java_set_insets(int left, int top, int right, int bottom, int keyboard);
 /* The phone is in dark mode (before the launch): the app's configuration says night. */
 void husk_java_set_night_mode(int night);
+/* An app that draws in its own window (SDL, so Ren'Py) waits for each frame to be shown before it draws the next; any time. */
+void husk_java_set_frame_sync(int on);
 void husk_java_insert_text(const char *utf8);
 void husk_java_delete_backward(void);
 void husk_java_text_action(void);
@@ -93,6 +95,8 @@ void husk_java_key(int android_keycode, int down);
    husk_java_web_hit says whether a touch at a point in the screen view belongs to a web page instead. */
 void husk_java_web_attach(void *screen_view, void *container, float scale, int fresh);
 int husk_java_web_hit(float x, float y);
+/* A web page's containing Android scroll views: horizontal 1, vertical 2; zero for a standalone page. */
+int husk_java_web_parent_scroll_axes(float x, float y);
 void husk_flutter_set_pixel_ratio(float ratio);                      /* the screen's scale, before the launch */
 void husk_flutter_set_insets(int top, int right, int bottom, int left);   /* safe area, in surface pixels */
 void husk_flutter_resize(int width, int height);                     /* the view's new size in pixels, after the launch */

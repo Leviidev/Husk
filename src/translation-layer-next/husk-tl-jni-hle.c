@@ -29,7 +29,7 @@
 void tl_http_install(void);
 
 static struct {
-    char pkg[128], apk[1024], data[512], files[600], cache[600], ext_files[700], ext_cache[700], native_lib[64];
+    char pkg[128], apk[1024], host[512], data[512], files[600], cache[600], ext_files[700], ext_cache[700], native_lib[64];
     int width, height;
     float density;
     char version_name[64];
@@ -42,9 +42,19 @@ static jvalue vi(int i) { jvalue v; v.j = 0; v.i = i; return v; }
 static jvalue vz(int z) { jvalue v; v.j = 0; v.z = z != 0; return v; }
 static jvalue vf(float f) { jvalue v; v.j = 0; v.f = f; return v; }
 
+const char *tl_path_resolve(const char *path, char *buf, size_t n);
+
+static const char *host_path(const char *path, char *buf, size_t n)
+{
+    const char *r = tl_path_resolve(path, buf, n);
+    return r ? r : path;
+}
+
 static void mkdirs(const char *path)
 {
-    char tmp[1024]; snprintf(tmp, sizeof(tmp), "%s", path);
+    char mapped[1024], tmp[1024];
+    path = host_path(path, mapped, sizeof(mapped));
+    snprintf(tmp, sizeof(tmp), "%s", path);
     for (char *p = tmp + 1; *p; p++) if (*p == '/') { *p = 0; mkdir(tmp, 0755); *p = '/'; }
     mkdir(tmp, 0755);
 }
@@ -66,6 +76,7 @@ static jobj *new_file(const char *path)
     return f;
 }
 static const char *file_path(const jobj *f) { return S(tl_jni_get_field((jobj *)f, "path", "Ljava/lang/String;").l); }
+static const char *host_file(const jobj *f, char *buf, size_t n) { return host_path(file_path(f), buf, n); }
 
 static void File_init_s(tl_jcall *c) { set_str(c->self, "path", S(c->args[0].l)); }
 static void File_init_fs(tl_jcall *c)
@@ -95,15 +106,15 @@ static void File_getParentFile(tl_jcall *c)
     if (s == p) s[1] = 0; else *s = 0;
     c->ret = vl(new_file(p));
 }
-static void File_exists(tl_jcall *c) { struct stat st; c->ret = vz(stat(file_path(c->self), &st) == 0); }
-static void File_isDirectory(tl_jcall *c) { struct stat st; c->ret = vz(stat(file_path(c->self), &st) == 0 && S_ISDIR(st.st_mode)); }
-static void File_isFile(tl_jcall *c) { struct stat st; c->ret = vz(stat(file_path(c->self), &st) == 0 && S_ISREG(st.st_mode)); }
-static void File_canRead(tl_jcall *c) { c->ret = vz(access(file_path(c->self), R_OK) == 0); }
-static void File_canWrite(tl_jcall *c) { c->ret = vz(access(file_path(c->self), W_OK) == 0); }
-static void File_mkdirs(tl_jcall *c) { mkdirs(file_path(c->self)); struct stat st; c->ret = vz(stat(file_path(c->self), &st) == 0); }
-static void File_mkdir(tl_jcall *c) { c->ret = vz(mkdir(file_path(c->self), 0755) == 0); }
-static void File_delete(tl_jcall *c) { c->ret = vz(unlink(file_path(c->self)) == 0 || rmdir(file_path(c->self)) == 0); }
-static void File_length(tl_jcall *c) { struct stat st; jvalue v; v.j = stat(file_path(c->self), &st) == 0 ? st.st_size : 0; c->ret = v; }
+static void File_exists(tl_jcall *c) { char b[1100]; struct stat st; c->ret = vz(stat(host_file(c->self, b, sizeof(b)), &st) == 0); }
+static void File_isDirectory(tl_jcall *c) { char b[1100]; struct stat st; c->ret = vz(stat(host_file(c->self, b, sizeof(b)), &st) == 0 && S_ISDIR(st.st_mode)); }
+static void File_isFile(tl_jcall *c) { char b[1100]; struct stat st; c->ret = vz(stat(host_file(c->self, b, sizeof(b)), &st) == 0 && S_ISREG(st.st_mode)); }
+static void File_canRead(tl_jcall *c) { char b[1100]; c->ret = vz(access(host_file(c->self, b, sizeof(b)), R_OK) == 0); }
+static void File_canWrite(tl_jcall *c) { char b[1100]; c->ret = vz(access(host_file(c->self, b, sizeof(b)), W_OK) == 0); }
+static void File_mkdirs(tl_jcall *c) { char b[1100]; const char *p = host_file(c->self, b, sizeof(b)); mkdirs(p); struct stat st; c->ret = vz(stat(p, &st) == 0); }
+static void File_mkdir(tl_jcall *c) { char b[1100]; c->ret = vz(mkdir(host_file(c->self, b, sizeof(b)), 0755) == 0); }
+static void File_delete(tl_jcall *c) { char b[1100]; const char *p = host_file(c->self, b, sizeof(b)); c->ret = vz(unlink(p) == 0 || rmdir(p) == 0); }
+static void File_length(tl_jcall *c) { char b[1100]; struct stat st; jvalue v; v.j = stat(host_file(c->self, b, sizeof(b)), &st) == 0 ? st.st_size : 0; c->ret = v; }
 static void File_toString(tl_jcall *c) { c->ret = vl(STR(file_path(c->self))); }
 
 /* --------------------------------------------------------------- java.lang */
@@ -292,7 +303,25 @@ static void SP_contains(tl_jcall *c)
 
 /* ----------------------------------------------------- package information */
 
-static void PM_getApplicationInfo(tl_jcall *c) { c->ret = vl(H.appinfo); }
+#define MAX_GUEST_PKGS 64
+struct guest_pkg { char pkg[128], apk[1024], dir[1024], version_name[64]; int version_code; };
+static struct guest_pkg g_pkgs[MAX_GUEST_PKGS];
+static int g_npkgs, g_pkgs_ready;
+
+static void scan_guest_packages(void);
+static jobj *make_package_info(const char *pkg, const char *apk, const char *dir, const char *ver, int code);
+static jobj *make_app_info(const char *pkg, const char *apk, const char *dir);
+static const struct guest_pkg *guest_find(const char *pkg);
+
+static void PM_getApplicationInfo(tl_jcall *c)
+{
+    const char *pkg = S(c->args[0].l);
+    scan_guest_packages();
+    if (!pkg[0] || !strcmp(pkg, H.pkg)) { c->ret = vl(H.appinfo); return; }
+    const struct guest_pkg *g = guest_find(pkg);
+    /* unknown: still this app, as getPackageInfo — games probe packages that are not installed */
+    c->ret = vl(g ? make_app_info(g->pkg, g->apk, g->dir) : H.appinfo);
+}
 static void PM_hasSystemFeature(tl_jcall *c)
 {
     const char *f = S(c->args[0].l);
@@ -301,15 +330,24 @@ static void PM_hasSystemFeature(tl_jcall *c)
 }
 static void PM_getPackageInfo(tl_jcall *c)
 {
-    jobj *p = make("android/content/pm/PackageInfo");
-    set_str(p, "packageName", H.pkg);
-    set_str(p, "versionName", H.version_name[0] ? H.version_name : "1.0");
-    set_int(p, "versionCode", H.version_code ? H.version_code : 1);
-    c->ret = vl(p);
+    const char *pkg = S(c->args[0].l);
+    scan_guest_packages();
+    if (!pkg[0] || !strcmp(pkg, H.pkg)) {
+        c->ret = vl(make_package_info(H.pkg, H.apk, H.data, H.version_name, H.version_code));
+        return;
+    }
+    const struct guest_pkg *g = guest_find(pkg);
+    if (g) {
+        c->ret = vl(make_package_info(g->pkg, g->apk, g->dir, g->version_name, g->version_code));
+        return;
+    }
+    /* unknown: still this app, as before — games probe packages that are not installed */
+    c->ret = vl(make_package_info(H.pkg, H.apk, H.data, H.version_name, H.version_code));
 }
 static void PackageInfo_getLongVersionCode(tl_jcall *c)
 {
-    jvalue v; v.j = H.version_code ? H.version_code : 1;
+    int code = tl_jni_get_field(c->self, "versionCode", "I").i;
+    jvalue v; v.j = code ? code : (H.version_code ? H.version_code : 1);
     c->ret = v;
 }
 static void PM_getInstallSourceInfo(tl_jcall *c)
@@ -353,8 +391,10 @@ static bool ax_string(const uint8_t *pool, size_t pool_size, uint32_t index, cha
     }
     return true;
 }
-static void read_manifest_version(const char *apk)
+static void read_manifest_version_into(const char *apk, char *ver, size_t nver, int *code)
 {
+    if (ver && nver) ver[0] = 0;
+    if (code) *code = 0;
     tl_zip z; char err[160];
     if (!tl_zip_open(&z, apk, err, sizeof(err))) return;
     const tl_zip_entry *e = tl_zip_find(&z, "AndroidManifest.xml");
@@ -373,10 +413,10 @@ static void read_manifest_version(const char *apk)
                     char name[40];
                     if (!ax_string(pool, pool_size, ax32(at + 4), name, sizeof(name))) continue;
                     uint8_t vtype = at[15]; uint32_t vdata = ax32(at + 16);
-                    if (!strcmp(name, "versionName")) {
-                        if (ax32(at + 8) != 0xFFFFFFFFu) ax_string(pool, pool_size, ax32(at + 8), H.version_name, sizeof(H.version_name));
-                        else if (vtype == 0x03) ax_string(pool, pool_size, vdata, H.version_name, sizeof(H.version_name));
-                    } else if (!strcmp(name, "versionCode") && (vtype == 0x10 || vtype == 0x11)) H.version_code = (int)vdata;
+                    if (!strcmp(name, "versionName") && ver && nver) {
+                        if (ax32(at + 8) != 0xFFFFFFFFu) ax_string(pool, pool_size, ax32(at + 8), ver, nver);
+                        else if (vtype == 0x03) ax_string(pool, pool_size, vdata, ver, nver);
+                    } else if (!strcmp(name, "versionCode") && (vtype == 0x10 || vtype == 0x11) && code) *code = (int)vdata;
                 }
                 break;
             }
@@ -385,6 +425,162 @@ static void read_manifest_version(const char *apk)
     }
     if (owned) free((void *)data);
     tl_zip_close(&z);
+}
+static void read_manifest_version(const char *apk)
+{
+    read_manifest_version_into(apk, H.version_name, sizeof(H.version_name), &H.version_code);
+}
+
+/*
+ * Other translation-layer APKs next to this one (Documents/TranslationLayer/<id>/package.txt). A loader
+ * (Bunny, Geode) asks PackageManager for them; each session used to answer only itself.
+ */
+static pthread_mutex_t g_pkgs_lock = PTHREAD_MUTEX_INITIALIZER;
+static int is_apk_name(const char *n)
+{
+    size_t l = strlen(n);
+    if (l < 4) return 0;
+    const char *e = n + l - 4;
+    return e[0] == '.' && (e[1] == 'a' || e[1] == 'A') && (e[2] == 'p' || e[2] == 'P') && (e[3] == 'k' || e[3] == 'K');
+}
+static int apk_is_split(const char *n)
+{
+    if (!strcmp(n, "base.apk") || !strcmp(n, "base-master.apk")) return 0;
+    return !strncmp(n, "config.", 7) || !strncmp(n, "split_", 6) || !strncmp(n, "asset_pack", 10)
+        || !strncmp(n, "base-", 5) || !strncmp(n, "install_time", 12);
+}
+
+static void guest_add(const char *pkg, const char *apk, const char *dir, const char *ver, int code)
+{
+    if (!pkg || !pkg[0] || g_npkgs >= MAX_GUEST_PKGS) return;
+    for (int i = 0; i < g_npkgs; i++) if (!strcmp(g_pkgs[i].pkg, pkg)) return;
+    snprintf(g_pkgs[g_npkgs].pkg, sizeof(g_pkgs[g_npkgs].pkg), "%s", pkg);
+    snprintf(g_pkgs[g_npkgs].apk, sizeof(g_pkgs[g_npkgs].apk), "%s", apk ? apk : "");
+    snprintf(g_pkgs[g_npkgs].dir, sizeof(g_pkgs[g_npkgs].dir), "%s", dir && dir[0] ? dir : (apk ? apk : ""));
+    snprintf(g_pkgs[g_npkgs].version_name, sizeof(g_pkgs[g_npkgs].version_name), "%s", ver ? ver : "");
+    g_pkgs[g_npkgs].version_code = code;
+    g_npkgs++;
+}
+static void pick_data_dir(const char *install, char *out, size_t n)
+{
+    static const char *names[] = {
+        "java-data", "unity-data", "cocos-data", "minecraft-data", "sdl-data",
+        "ue4-data", "gta-data", "na-data", "godot-data", "flutter-data", "gm-data"
+    };
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        char p[1100];
+        snprintf(p, sizeof(p), "%s/%s", install, names[i]);
+        struct stat st;
+        if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) { snprintf(out, n, "%s", p); return; }
+    }
+    snprintf(out, n, "%s", install ? install : "");
+}
+
+static const struct guest_pkg *guest_find(const char *pkg)
+{
+    if (!pkg || !pkg[0]) return NULL;
+    for (int i = 0; i < g_npkgs; i++) if (!strcmp(g_pkgs[i].pkg, pkg)) return &g_pkgs[i];
+    return NULL;
+}
+
+static void scan_guest_packages(void)
+{
+    pthread_mutex_lock(&g_pkgs_lock);
+    if (g_pkgs_ready) { pthread_mutex_unlock(&g_pkgs_lock); return; }
+    char walk[600];
+    snprintf(walk, sizeof(walk), "%s", H.host);
+    char root[600] = "";
+    for (int up = 0; up < 4 && walk[0]; up++) {
+        char pkgf[700];
+        snprintf(pkgf, sizeof(pkgf), "%s/package.txt", walk);
+        struct stat st;
+        if (stat(pkgf, &st) == 0 && S_ISREG(st.st_mode)) {
+            char *slash = strrchr(walk, '/');
+            if (slash) { *slash = 0; snprintf(root, sizeof(root), "%s", walk); }
+            break;
+        }
+        char *slash = strrchr(walk, '/');
+        if (!slash) break;
+        *slash = 0;
+    }
+    if (root[0]) {
+        DIR *d = opendir(root);
+        if (d) {
+            struct dirent *e;
+            while ((e = readdir(d)) != NULL && g_npkgs < MAX_GUEST_PKGS) {
+                if (e->d_name[0] == '.') continue;
+                char dir[700], pkgfile[720], pkg[128], apk[1100] = "", apk_name[256] = "";
+                snprintf(dir, sizeof(dir), "%s/%s", root, e->d_name);
+                struct stat st;
+                if (stat(dir, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+                snprintf(pkgfile, sizeof(pkgfile), "%s/package.txt", dir);
+                FILE *f = fopen(pkgfile, "r");
+                if (!f) continue;
+                if (!fgets(pkg, sizeof(pkg), f)) { fclose(f); continue; }
+                fclose(f);
+                size_t n = strlen(pkg);
+                while (n && (pkg[n - 1] == '\n' || pkg[n - 1] == '\r' || pkg[n - 1] == ' ' || pkg[n - 1] == '\t')) pkg[--n] = 0;
+                if (!pkg[0]) continue;
+                DIR *ad = opendir(dir);
+                if (ad) {
+                    struct dirent *ae;
+                    while ((ae = readdir(ad))) {
+                        if (!is_apk_name(ae->d_name)) continue;
+                        if (!apk[0] || (!apk_is_split(ae->d_name) && apk_is_split(apk_name))
+                            || ((!strcmp(ae->d_name, "base.apk") || !strcmp(ae->d_name, "base-master.apk"))
+                                && strcmp(apk_name, "base.apk") && strcmp(apk_name, "base-master.apk"))) {
+                            snprintf(apk, sizeof(apk), "%s/%s", dir, ae->d_name);
+                            snprintf(apk_name, sizeof(apk_name), "%s", ae->d_name);
+                        }
+                    }
+                    closedir(ad);
+                }
+                if (!apk[0]) continue;
+                char ver[64], data[1100]; int code = 0;
+                read_manifest_version_into(apk, ver, sizeof(ver), &code);
+                pick_data_dir(dir, data, sizeof(data));
+                guest_add(pkg, apk, data, ver, code);
+            }
+            closedir(d);
+        }
+    }
+    guest_add(H.pkg, H.apk, H.data, H.version_name, H.version_code);
+    g_pkgs_ready = 1;
+    pthread_mutex_unlock(&g_pkgs_lock);
+}
+
+static jobj *make_app_info(const char *pkg, const char *apk, const char *dir)
+{
+    jobj *a = make("android/content/pm/ApplicationInfo");
+    set_str(a, "packageName", pkg);
+    set_str(a, "sourceDir", apk ? apk : "");
+    set_str(a, "publicSourceDir", apk ? apk : "");
+    set_str(a, "dataDir", dir && dir[0] ? dir : "");
+    set_str(a, "deviceProtectedDataDir", dir && dir[0] ? dir : "");
+    set_int(a, "flags", 0x800004); /* FLAG_HAS_CODE | FLAG_INSTALLED */
+    return a;
+}
+
+static jobj *make_package_info(const char *pkg, const char *apk, const char *dir, const char *ver, int code)
+{
+    jobj *p = make("android/content/pm/PackageInfo");
+    set_str(p, "packageName", pkg);
+    set_str(p, "versionName", ver && ver[0] ? ver : "1.0");
+    set_int(p, "versionCode", code ? code : 1);
+    tl_jni_set_field(p, "applicationInfo", "Landroid/content/pm/ApplicationInfo;", vl(make_app_info(pkg, apk, dir)));
+    return p;
+}
+
+static jobj *make_resolve_info(const char *pkg)
+{
+    jobj *r = make("android/content/pm/ResolveInfo");
+    jobj *a = make("android/content/pm/ActivityInfo");
+    set_str(a, "packageName", pkg);
+    char name[160];
+    snprintf(name, sizeof(name), "%s.MainActivity", pkg);
+    set_str(a, "name", name);
+    tl_jni_set_field(r, "activityInfo", "Landroid/content/pm/ActivityInfo;", vl(a));
+    return r;
 }
 
 /*
@@ -450,7 +646,7 @@ const char *tl_hle_android_id(void)
 {
     static char id[40];
     if (id[0]) return id;
-    char path[700]; snprintf(path, sizeof(path), "%s/android_id", H.data);
+    char path[700]; snprintf(path, sizeof(path), "%s/android_id", H.host[0] ? H.host : H.data);
     FILE *f = fopen(path, "r");
     if (f) { if (!fgets(id, sizeof(id), f)) id[0] = 0; fclose(f); }
     size_t n = strlen(id);
@@ -565,8 +761,10 @@ static void System_load(tl_jcall *c)
     const char *path = S(c->args[0].l);
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
+    char mapped[1024];
+    const char *host = host_path(path, mapped, sizeof(mapped));
     struct stat st;
-    if (!load_native_library(base != path && stat(path, &st) == 0 && st.st_size > 0 ? path : base)) {
+    if (!load_native_library(base != path && stat(host, &st) == 0 && st.st_size > 0 ? host : base)) {
         char msg[300]; snprintf(msg, sizeof(msg), "dlopen failed: library \"%s\" not found", path);
         tl_jni_throw("java/lang/UnsatisfiedLinkError", msg);
     }
@@ -797,7 +995,9 @@ static void Editor_clear(tl_jcall *c)
 static int fos_fd(const jobj *o) { return o && o->native ? (int)(intptr_t)o->native - 1 : -1; }
 static void fos_open(tl_jcall *c, const char *path, bool append)
 {
-    int fd = path ? open(path, O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC), 0644) : -1;
+    char b[1100];
+    const char *host = path ? host_path(path, b, sizeof(b)) : NULL;
+    int fd = host ? open(host, O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC), 0644) : -1;
     if (fd < 0) { tl_jni_throw("java/io/FileNotFoundException", path ? path : "null"); return; }
     c->self->native = (void *)(intptr_t)(fd + 1);
 }
@@ -819,7 +1019,7 @@ static void FOS_write_all(tl_jcall *c) { const jobj *a = c->args[0].l; fos_write
 static void FOS_write_byte(tl_jcall *c) { uint8_t b = (uint8_t)c->args[0].i; if (write(fos_fd(c->self), &b, 1) != 1) tl_jni_throw("java/io/IOException", strerror(errno)); }
 static void FOS_close(tl_jcall *c) { int fd = fos_fd(c->self); if (fd >= 0) { close(fd); c->self->native = NULL; } }
 static void FOS_flush(tl_jcall *c) { (void)c; }
-static void File_setReadOnly(tl_jcall *c) { c->ret = vz(chmod(file_path(c->self), 0444) == 0); }
+static void File_setReadOnly(tl_jcall *c) { char b[1100]; c->ret = vz(chmod(host_file(c->self, b, sizeof(b)), 0444) == 0); }
 /* An iterator is empty unless it was made over a list (tl_jni_new_list_iterator). */
 typedef struct { jobj **items; uint32_t n, i; } list_iter;
 static void Iterator_hasNext(tl_jcall *c) { const list_iter *it = c->self ? c->self->native : NULL; c->ret = vz(it && it->i < it->n); }
@@ -926,7 +1126,7 @@ static jobj *open_asset(const char *name)
             uint8_t *b = malloc(n + sizeof(extra));
             if (b) {
                 memcpy(b, d, n); memcpy(b + n, extra, sizeof(extra) - 1);
-                if (owned) free((void *)d);
+                tl_zip_release(d, owned);
                 d = b; n += sizeof(extra) - 1; owned = true;
                 tl_log_line("unity: boot.config: Mimalloc disabled (JIT-less)");
             }
@@ -960,7 +1160,13 @@ static void IS_read_range(tl_jcall *c)
     memcpy((char *)a->arr.data + off, s->data + s->pos, n); s->pos += n; c->ret = vi((int)n);
 }
 static void IS_available(tl_jcall *c) { stream *s = c->self->native; c->ret = vi(s ? (int)(s->len - s->pos) : 0); }
-static void IS_close(tl_jcall *c) { (void)c; }
+static void IS_close(tl_jcall *c)
+{
+    stream *s = c->self->native;
+    if (!s || !s->data) return;
+    tl_zip_release(s->data, s->owned != NULL);
+    s->data = s->owned = NULL; s->len = s->pos = 0;             /* a channel or Scanner on it reads its end */
+}
 static void Scanner_init(tl_jcall *c) { tl_jni_set_field(c->self, "stream", "Ljava/io/InputStream;", vl(tl_jni_ref(c->args[0].l))); }
 static void Scanner_useDelimiter(tl_jcall *c) { c->ret = vl(tl_jni_ref(c->self)); }
 static void Scanner_hasNext(tl_jcall *c)
@@ -1011,7 +1217,69 @@ static void Bundle_getString_or(tl_jcall *c)
 }
 static void Intent_init_action(tl_jcall *c) { tl_jni_set_field(c->self, "action", "Ljava/lang/String;", vl(c->args[0].l)); }
 static void Intent_self(tl_jcall *c) { c->ret = vl(c->self); }
-static void PM_queryIntentActivities(tl_jcall *c) { (void)c; c->ret = vl(make("java/util/ArrayList")); }
+static void Intent_setPackage(tl_jcall *c)
+{
+    tl_jni_set_field(c->self, "package", "Ljava/lang/String;", vl(c->args[0].l));
+    c->ret = vl(c->self);
+}
+
+/* An ArrayList that actually holds the objects it was given (queryIntentActivities, getInstalledPackages). */
+typedef struct { jobj **items; uint32_t n, cap; } jlist;
+static jobj *new_list(jobj *const *items, uint32_t n)
+{
+    jobj *o = make("java/util/ArrayList");
+    jlist *l = calloc(1, sizeof(*l));
+    l->items = malloc((n ? n : 1) * sizeof(jobj *));
+    for (uint32_t i = 0; i < n; i++) l->items[i] = tl_jni_ref(items[i]);
+    l->n = n;
+    l->cap = n ? n : 1;
+    o->native = l;
+    return o;
+}
+static void List_size(tl_jcall *c) { const jlist *l = c->self ? c->self->native : NULL; c->ret = vi(l ? (int)l->n : 0); }
+static void List_isEmpty(tl_jcall *c) { const jlist *l = c->self ? c->self->native : NULL; c->ret = vz(!l || l->n == 0); }
+static void List_iterator(tl_jcall *c)
+{
+    const jlist *l = c->self ? c->self->native : NULL;
+    c->ret = vl(tl_jni_new_list_iterator(l ? l->items : NULL, l ? l->n : 0));
+}
+static void List_get(tl_jcall *c)
+{
+    const jlist *l = c->self ? c->self->native : NULL;
+    int i = c->args[0].i;
+    if (!l || i < 0 || (uint32_t)i >= l->n) { tl_jni_throw("java/lang/IndexOutOfBoundsException", ""); c->ret = vl(NULL); return; }
+    c->ret = vl(tl_jni_ref(l->items[i]));
+}
+
+static void PM_queryIntentActivities(tl_jcall *c)
+{
+    jobj *intent = c->args[0].l;
+    const char *action = intent ? S(tl_jni_get_field(intent, "action", "Ljava/lang/String;").l) : "";
+    const char *pkg = intent ? S(tl_jni_get_field(intent, "package", "Ljava/lang/String;").l) : "";
+    int launcher = !action[0] || !strcmp(action, "android.intent.action.MAIN");
+    scan_guest_packages();
+    jobj *items[MAX_GUEST_PKGS + 1];
+    uint32_t n = 0;
+    if (launcher) {
+        for (int i = 0; i < g_npkgs && n < MAX_GUEST_PKGS; i++) {
+            if (pkg[0] && strcmp(pkg, g_pkgs[i].pkg)) continue;
+            items[n++] = make_resolve_info(g_pkgs[i].pkg);
+        }
+        if (!n && !pkg[0]) items[n++] = make_resolve_info(H.pkg);
+    }
+    c->ret = vl(new_list(items, n));
+}
+static void PM_getInstalledPackages(tl_jcall *c)
+{
+    (void)c;
+    scan_guest_packages();
+    jobj *items[MAX_GUEST_PKGS];
+    uint32_t n = 0;
+    for (int i = 0; i < g_npkgs && n < MAX_GUEST_PKGS; i++)
+        items[n++] = make_package_info(g_pkgs[i].pkg, g_pkgs[i].apk, g_pkgs[i].dir, g_pkgs[i].version_name, g_pkgs[i].version_code);
+    if (!n) items[n++] = make_package_info(H.pkg, H.apk, H.data, H.version_name, H.version_code);
+    c->ret = vl(new_list(items, n));
+}
 static void Context_getObbDir(tl_jcall *c) { char p[700]; snprintf(p, sizeof(p), "%s/obb", H.ext_files); mkdirs(p); c->ret = vl(new_file(p)); }
 static void Context_getObbDirs(tl_jcall *c)
 {
@@ -1153,6 +1421,8 @@ static const struct { const char *name, *super; } k_classes[] = {
     { "android/content/res/Configuration", "java/lang/Object" }, { "android/util/DisplayMetrics", "java/lang/Object" },
     { "android/content/pm/ApplicationInfo", "java/lang/Object" }, { "android/content/pm/PackageManager", "java/lang/Object" },
     { "android/content/pm/PackageInfo", "java/lang/Object" }, { "android/content/pm/InstallSourceInfo", "java/lang/Object" },
+    { "android/content/pm/ResolveInfo", "java/lang/Object" }, { "android/content/pm/ActivityInfo", "java/lang/Object" },
+    { "java/lang/IndexOutOfBoundsException", "java/lang/Exception" },
     { "android/view/Display", "java/lang/Object" },
     { "android/view/WindowManager", "java/lang/Object" }, { "android/view/Window", "java/lang/Object" },
     { "android/os/Looper", "java/lang/Object" }, { "android/os/Handler", "java/lang/Object" }, { "android/os/Bundle", "java/lang/Object" },
@@ -1409,11 +1679,13 @@ static const tl_jhle k_hle[] = {
     M("android/content/Intent", "<init>", "(Ljava/lang/String;)V", Intent_init_action),
     M("android/content/Intent", "addCategory", "(Ljava/lang/String;)Landroid/content/Intent;", Intent_self),
     M("android/content/Intent", "addFlags", "(I)Landroid/content/Intent;", Intent_self),
-    M("android/content/Intent", "setPackage", "(Ljava/lang/String;)Landroid/content/Intent;", Intent_self),
+    M("android/content/Intent", "setPackage", "(Ljava/lang/String;)Landroid/content/Intent;", Intent_setPackage),
     M("android/content/pm/PackageManager", "queryIntentActivities", "(Landroid/content/Intent;I)Ljava/util/List;", PM_queryIntentActivities),
-    M("java/util/ArrayList", "size", "()I", Coll_size), M("java/util/List", "size", "()I", Coll_size),
-    M("java/util/ArrayList", "isEmpty", "()Z", Coll_isEmpty), M("java/util/List", "isEmpty", "()Z", Coll_isEmpty),
-    M("java/util/ArrayList", "iterator", "()Ljava/util/Iterator;", Set_iterator), M("java/util/List", "iterator", "()Ljava/util/Iterator;", Set_iterator),
+    M("android/content/pm/PackageManager", "getInstalledPackages", "(I)Ljava/util/List;", PM_getInstalledPackages),
+    M("java/util/ArrayList", "size", "()I", List_size), M("java/util/List", "size", "()I", List_size),
+    M("java/util/ArrayList", "isEmpty", "()Z", List_isEmpty), M("java/util/List", "isEmpty", "()Z", List_isEmpty),
+    M("java/util/ArrayList", "iterator", "()Ljava/util/Iterator;", List_iterator), M("java/util/List", "iterator", "()Ljava/util/Iterator;", List_iterator),
+    M("java/util/ArrayList", "get", "(I)Ljava/lang/Object;", List_get), M("java/util/List", "get", "(I)Ljava/lang/Object;", List_get),
     M("android/content/Intent", "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;", Intent_getStringExtra),
     M("android/os/Bundle", "containsKey", "(Ljava/lang/String;)Z", Bundle_containsKey),
     M("android/os/Bundle", "getString", "(Ljava/lang/String;)Ljava/lang/String;", Bundle_getString),
@@ -1459,23 +1731,35 @@ void tl_hle_configure(const char *pkg, const char *apk, const char *data, int w,
 {
     snprintf(H.pkg, sizeof(H.pkg), "%s", pkg);
     snprintf(H.apk, sizeof(H.apk), "%s", apk);
-    snprintf(H.data, sizeof(H.data), "%s", data);
-    snprintf(H.files, sizeof(H.files), "%s/files", data);
-    snprintf(H.cache, sizeof(H.cache), "%s/cache", data);
-    snprintf(H.ext_files, sizeof(H.ext_files), "%s/sdcard/Android/data/%s/files", data, pkg);
-    snprintf(H.ext_cache, sizeof(H.ext_cache), "%s/sdcard/Android/data/%s/cache", data, pkg);
+    snprintf(H.host, sizeof(H.host), "%s", data);
+    /* Games (GTA V's DXVK port among them) reject the iOS container path: it is ~150
+     * characters. Android names are short; bionic maps them onto H.host. */
+    snprintf(H.data, sizeof(H.data), "/data/user/0/%s", pkg);
+    snprintf(H.files, sizeof(H.files), "%s/files", H.data);
+    snprintf(H.cache, sizeof(H.cache), "%s/cache", H.data);
+    snprintf(H.ext_files, sizeof(H.ext_files), "/sdcard/Android/data/%s/files", pkg);
+    snprintf(H.ext_cache, sizeof(H.ext_cache), "/sdcard/Android/data/%s/cache", pkg);
     snprintf(H.native_lib, sizeof(H.native_lib), "/data/app/lib/arm64");
     H.width = w; H.height = h; H.density = 3.0f;
     H.version_name[0] = 0; H.version_code = 0;
+    pthread_mutex_lock(&g_pkgs_lock);
+    g_pkgs_ready = 0; g_npkgs = 0;
+    pthread_mutex_unlock(&g_pkgs_lock);
     read_manifest_version(apk);
     read_manifest_meta(apk);
-    mkdirs(H.files); mkdirs(H.cache); mkdirs(H.ext_files); mkdirs(H.ext_cache);
+    char hf[700], hc[700], he[800], hec[800];
+    snprintf(hf, sizeof(hf), "%s/files", H.host);
+    snprintf(hc, sizeof(hc), "%s/cache", H.host);
+    snprintf(he, sizeof(he), "%s/sdcard/Android/data/%s/files", H.host, pkg);
+    snprintf(hec, sizeof(hec), "%s/sdcard/Android/data/%s/cache", H.host, pkg);
+    mkdirs(hf); mkdirs(hc); mkdirs(he); mkdirs(hec);
     /* Facebook Audience Network's C# File.Exists(path) is false for a directory, then it throws FileNotFoundException. */
     char aud[800];
-    snprintf(aud, sizeof(aud), "%s/audience", H.ext_files); mkdirs(aud);
-    snprintf(aud, sizeof(aud), "%s/audience/cache", H.ext_files);
+    snprintf(aud, sizeof(aud), "%s/audience", he); mkdirs(aud);
+    snprintf(aud, sizeof(aud), "%s/audience/cache", he);
     { struct stat st; if (stat(aud, &st) == 0 && S_ISDIR(st.st_mode)) rmdir(aud); int fd = open(aud, O_WRONLY | O_CREAT | O_EXCL, 0644); if (fd >= 0) close(fd); }
-    snprintf(aud, sizeof(aud), "%s/sybo_analytics/raw", H.ext_files); mkdirs(aud);
+    snprintf(aud, sizeof(aud), "%s/sybo_analytics/raw", he); mkdirs(aud);
+    tl_log_line("hle: guest data %s (host %s)", H.data, H.host);
 }
 
 jobj *tl_hle_activity(void) { return H.activity; }

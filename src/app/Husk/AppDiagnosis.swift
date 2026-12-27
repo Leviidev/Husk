@@ -95,6 +95,30 @@ struct AppDiagnosis: Identifiable, Equatable {
                                     + "without JIT, or turn Play without JIT off and use JIT.",
                                 evidence: signatureEvidence(l))
         }
+
+        if lines.contains(where: { $0.contains("executable memory is turned off (TL_NO_XMEM)") }),
+           let l = lines.first(where: { $0.contains("its dylib does not load") && $0.contains("file system sandbox blocked mmap()") }) {
+            return AppDiagnosis(kind: .noJIT, title: "iOS blocked the converted libraries",
+                                detail: "The libraries were prepared, but iOS refused to execute them from Husk's data folder. "
+                                    + "Use a build with these libraries embedded and signed during installation, or install Husk "
+                                    + "with a development profile and enable JIT.",
+                                evidence: l)
+        }
+
+        // With Play without JIT on, missing or unusable libcore dylibs leave System without its natives. Diagnose the loader's
+        // failure before the resulting NoClassDefFoundError, which would otherwise look like an unsupported Android API.
+        if lines.contains(where: { $0.contains("executable memory is turned off (TL_NO_XMEM)") }),
+           let l = lines.first(where: { line in
+               ["ld: libjavacore.so:", "ld: libopenjdk.so:"].contains(where: { line.contains($0) })
+                   && ["no dylib made ahead of time", "its dylib does not load", "its dylib is not used"].contains(where: { line.contains($0) })
+           }) {
+            return AppDiagnosis(kind: .noJIT, title: "Play without JIT is not ready",
+                                detail: "Husk could not load its Java runtime for this mode. In Settings → Play without JIT, import the "
+                                    + "certificate used to install Husk, then try again to prepare the libraries. Or turn Play without JIT off, "
+                                    + "close and reopen Husk, and turn on JIT before starting the app.",
+                                evidence: l)
+        }
+
         if !lines.contains(where: { $0.contains("code signature invalid") }),
            let l = lines.first(where: { $0.contains("its dylib does not load") }) {
             return AppDiagnosis(kind: .signatureRefused, title: "Play without JIT: a library did not load",
@@ -143,9 +167,8 @@ struct AppDiagnosis: Identifiable, Equatable {
             return AppDiagnosis(kind: .outOfAddressSpace, title: String(localized: "Out of address space"),
                                 detail: String(localized: """
                                         The game ran out of address space, not memory: iOS refused to set aside more addresses for it. An app \
-                                        without the extended virtual addressing entitlement gets only a few GB of addresses, and installs \
-                                        re-signed with your own Apple account or team often lose that entitlement. Install Husk with it kept, \
-                                        then start the game again.
+                                        without the extended virtual addressing entitlement gets only a few GB of addresses. Close Husk \
+                                        completely, then reopen it and start only this game. If it still fails, the game may not fit on this device.
                                         """),
                                 evidence: lines[i] + "\n" + oom)
         }
@@ -166,6 +189,22 @@ struct AppDiagnosis: Identifiable, Equatable {
             }
             return AppDiagnosis(kind: .nativeCrash, title: "The app crashed",
                                 detail: "It stopped with \(signal). The report has the full log of the run.", evidence: head)
+        }
+
+        // Python (Ren'Py games, Kivy apps) exits with 1 after an exception nothing caught: the exit comes from its interpreter, and
+        // the exception is in the log above it. Ren'Py's own report ("Full traceback:") names the one that mattered; what follows it
+        // may only be a failure to show that report.
+        if let end = lines.lastIndex(where: { $0.contains("bionic: exit(") && !$0.contains("exit(0)") }),
+           lines[end...].contains(where: { $0.contains(" Py_RunMain+") || $0.contains(" PyRun_") }),
+           let start = lines[..<end].lastIndex(where: { $0.contains("python: Full traceback:") })
+                    ?? lines[..<end].lastIndex(where: { $0.contains("python: Traceback (most recent call last)") }),
+           let error = lines[(start + 1)..<end].first(where: { l in
+               guard let r = l.range(of: "python: ") else { return false }
+               return l[r.upperBound...].first.map { !$0.isWhitespace } ?? false
+           }), let r = error.range(of: "python: ") {
+            return AppDiagnosis(kind: .nativeCrash, title: "The app crashed",
+                                detail: "Its Python code stopped with an error: \(error[r.upperBound...].prefix(220))",
+                                evidence: error)
         }
 
         // The app ended itself from native code: protection that found it is not on a certified phone, most of the time
