@@ -173,6 +173,13 @@ void tl_set_extra_fonts_dir(const char *dir) { snprintf(g_extrafonts, sizeof(g_e
 const char *tl_path_resolve(const char *path, char *buf, size_t n)
 {
     if (!path) return path;
+    /* iOS's own /System/Library is not on an Android phone, but iOS lets an app read it. Python's platform.mac_ver() takes
+     * CoreServices/SystemVersion.plist there to mean a Mac, and Ren'Py asks that before it looks for Android: its games took
+     * themselves for Mac ones, never read their scripts from the APK, and closed. So it is a path with nothing at it. */
+    if (!strncmp(path, "/System/Library", 15) && (path[15] == 0 || path[15] == '/')) {
+        snprintf(buf, n, "/husk-not-on-android%s", path);
+        return buf;
+    }
     if (g_sysfonts[0]) {
         const char *font_suffix = NULL;
         if (!strncmp(path, "/system/fonts", 13) && (path[13] == 0 || path[13] == '/'))
