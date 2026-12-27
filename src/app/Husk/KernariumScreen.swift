@@ -137,7 +137,7 @@ struct KernariumScreen: View {
             DispatchQueue.main.async {
                 UIApplication.shared.isIdleTimerDisabled = false
                 KernariumRun.started = false
-                KernariumRun.needsRelaunch = result != 0
+                KernariumRun.needsRelaunch = result != nil && result != 0
                 if result == 0, let close { close() } else { end(message) }
             }
         }
