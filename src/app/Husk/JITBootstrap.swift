@@ -76,6 +76,10 @@ enum JITBootstrap {
     @discardableResult
     static func prewarm() -> Bool {
         if prewarmed { return true }
+        if android17HasMemory {
+            letGoForAndroid17()
+            return false
+        }
         // Before iOS 26 Husk can make the region itself where the device allows it (a jailbreak,
         // a debugger that attached and let go such as TrollStore's enable-jit, or dynamic-codesigning),
         // so it does not wait for CS_DEBUGGED there if jailbroken: Dopamine hides that flag from apps unless
@@ -140,6 +144,43 @@ enum JITBootstrap {
         return ok
     }
 
+    /// Android 17 is running, or the region was given up for it in this run of Husk.
+    ///
+    /// Its runtime needs one unbroken 4 GiB stretch of addresses, and without the extended-virtual-addressing entitlement a
+    /// process has room for one. The compressed heap takes exactly that, and the JIT region takes 512 MiB of the memory
+    /// limit the guest is sized against, so neither can stay while Android 17 runs. iOS frees the region's memory but keeps
+    /// its addresses taken, so the guest may still not fit: KernariumRun.startNextLaunch is for that.
+    static var android17HasMemory: Bool { android17Running || regionGivenUp }
+    nonisolated(unsafe) static private var android17Running = false
+    nonisolated(unsafe) static private var regionGivenUp = false
+
+    /// Hands the JIT region and the compressed heap's addresses over before Android 17 starts. False when a game or the
+    /// emulator already runs from them, which only closing Husk undoes.
+    static func handToAndroid17() -> Bool {
+        guard husk_native_loaded_apk() == nil, tl_xmem_give_back() else { return false }
+        releaseUnusedCompressedHeap()
+        android17Running = true
+        if prewarmed {
+            prewarmed = false
+            regionGivenUp = true
+            letGoForAndroid17()
+        }
+        HuskLog.logFootprint("handed to Android 17")
+        return true
+    }
+
+    /// Android 17 is over. JIT can be turned on after it only when the region had not been claimed before it.
+    static func android17Ended() { android17Running = false }
+
+    /// A debugger that attached while Android 17 has the memory has nothing to hand out, and each stop would halt the guest.
+    private static func letGoForAndroid17() {
+        guard debuggedFlag, !detached else { return }
+        HuskLog.log("jit", "Android 17 has the memory a JIT region needs; detaching the debugger")
+        husk_ios_jit_detach()
+        detached = true
+        regionGivenUp = true
+    }
+
     /// Whether to leave StikDebug attached after the region is held.
     ///
     /// While a debugger is attached, every stop event (a `brk`, a signal, a
@@ -166,6 +207,7 @@ enum JITBootstrap {
     /// Whether Husk has JIT now: a debugger marked it, or the region is already held. Before iOS 26 this tries, once, to make
     /// the region itself, which is all TrollStore and jailbroken devices need. Cheap after the first call, and logs nothing.
     static var ready: Bool {
+        if android17HasMemory { return false }
         if debuggedFlag || prewarmed || isLive { return true }
         guard canGrantOwnJIT, !selfGrantTried else { return false }
         return prewarm()

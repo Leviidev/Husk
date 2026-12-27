@@ -17,6 +17,7 @@ struct ContentView: View {
     /// Asking before full Android starts: it is the experimental part of Husk
     @State private var confirmAndroid = false
     @State private var showLogs = false
+    @State private var startingAndroid17 = false
     /// True while the guest's own screen is being shown instead of the library.
     /// Starts false: the tab UI is the home screen, and the guest -- including
     /// first boot's Android wizard, which runs underneath it -- is shown on
@@ -210,6 +211,8 @@ struct ContentView: View {
                 }
             }
         }
+        // Husk was closed to start Android 17.
+        .fullScreenCover(isPresented: $startingAndroid17) { KernariumScreen { startingAndroid17 = false } }
         .sheet(isPresented: $showLogs) { LogView() }
         // A game that ended Husk last time: say so, with its report.
         .sheet(item: Binding(get: { showOnboarding ? nil : crash.pending }, set: { crash.pending = $0 }),
@@ -346,8 +349,9 @@ struct ContentView: View {
             crash.checkPreviousRun()
             // the developer mass test: the last app's fate, then the next app (it clears a crash report it has written down)
             massTest.resume(crash: crash)
-            if crash.pending == nil, !massTest.active { router.resumeSwitch() }
-            if crash.pending == nil, WhatsNew.due { showWhatsNew = true }
+            startingAndroid17 = KernariumRun.takeStartNext() && !massTest.active
+            if crash.pending == nil, !massTest.active, !startingAndroid17 { router.resumeSwitch() }
+            if crash.pending == nil, !startingAndroid17, WhatsNew.due { showWhatsNew = true }
             router.openGuest = { showGuestScreen = true }
             router.startAndroid = { confirmAndroid = true }
             evaluate()
@@ -473,7 +477,7 @@ struct ContentView: View {
 
     private func evaluate() {
         // Before anything else wants JIT: the setting that turns it on as Husk opens.
-        jit.enableAtLaunchIfAsked()
+        if !KernariumRun.resumed { jit.enableAtLaunchIfAsked() }
         try? guest.prepareFirmware()
         guest.refresh()
         if AutoStart.readyAtLaunch == nil { AutoStart.readyAtLaunch = guest.state == .ready }

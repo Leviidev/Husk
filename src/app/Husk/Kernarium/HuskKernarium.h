@@ -82,6 +82,9 @@ void HuskKernariumCancelTouch(uint32_t slot);
 /// Asks the running guest to stop. The `HuskKernariumRun` call returns shortly after.
 void HuskKernariumRequestStop(void);
 
+/// The `HuskKernariumRun` result for a guest that never started because this process has no room for it.
+extern const int HuskKernariumMemoryRefused;
+
 /// A sentence for a `HuskKernariumRun` result, for a log or a screen.
 NSString *HuskKernariumDescribe(int result);
 

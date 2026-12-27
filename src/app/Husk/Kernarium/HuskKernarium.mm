@@ -2,6 +2,7 @@
 #import "HuskKernarium.h"
 
 #include <dlfcn.h>
+#include <mach/mach.h>
 #include <math.h>
 #include <atomic>
 #include <stdio.h>
@@ -107,8 +108,32 @@ uint32_t HuskKernariumGuestMemoryMiB(uint32_t wanted, uint32_t processors) {
     return 0;
 }
 
+/// The longest run of free addresses in this process, which is what the guest kernel's 4 GiB window has to fit in.
+static uint64_t huskLongestFreeStretch(void) {
+    task_vm_info_data_t task;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&task, &count) != KERN_SUCCESS) return 0;
+    uint64_t longest = 0, end = task.min_address;
+    vm_address_t address = task.min_address;
+    while (address < task.max_address) {
+        vm_size_t size = 0;
+        natural_t depth = 0;
+        vm_region_submap_info_data_64_t info;
+        count = VM_REGION_SUBMAP_INFO_COUNT_64;
+        if (vm_region_recurse_64(mach_task_self(), &address, &size, &depth, (vm_region_recurse_info_t)&info, &count)
+            != KERN_SUCCESS) break;
+        if (address > end && address - end > longest) longest = address - end;
+        address += size;
+        end = address;
+    }
+    if (task.max_address > end && task.max_address - end > longest) longest = task.max_address - end;
+    return longest;
+}
+
 int HuskKernariumRun(MTKView *view, HuskKernariumRequest request) {
     if (!huskApi) return -1;
+    fprintf(stderr, "kernarium: the longest free stretch of addresses is %llu MiB; the guest's kernel needs 4097\n",
+            huskLongestFreeStretch() >> 20);
     kernarium_runtime_boot boot = {0};
     boot.struct_size = sizeof(boot);
     boot.width = request.width;
@@ -154,6 +179,8 @@ void HuskKernariumCancelTouch(uint32_t slot) {
 void HuskKernariumRequestStop(void) {
     if (huskApi && huskApi->request_stop) huskApi->request_stop();
 }
+
+const int HuskKernariumMemoryRefused = KERNARIUM_RUNTIME_RESULT_MEMORY_REFUSED;
 
 NSString *HuskKernariumDescribe(int result) {
     switch (result) {

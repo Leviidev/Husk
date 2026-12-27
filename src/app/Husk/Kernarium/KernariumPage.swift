@@ -168,7 +168,8 @@ struct KernariumPage: View {
                 }
             } footer: {
                 Text("Android 17 on a real Linux kernel, separate from the translation layer and the Android emulator. It does not "
-                   + "need JIT. The first start takes about a minute. To leave, power Android off, or close Husk. "
+                   + "need JIT, and it takes the memory JIT uses: to play a game that needs JIT after it, close Husk and open it again. "
+                   + "The first start takes about a minute. To leave, power Android off, or close Husk. "
                    + "Apps that ask Google to check the device will refuse to run.")
             }
 

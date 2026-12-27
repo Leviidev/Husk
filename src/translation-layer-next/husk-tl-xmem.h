@@ -62,6 +62,12 @@ size_t tl_xmem_size(void);
  */
 void tl_xmem_reserve_view(void);
 
+/*
+ * Give the debugger's region, both its views and what was held beside it back to the process, for something that needs the memory and the addresses more
+ * (Android 17). Returns false, with nothing changed, when a game or QEMU has taken any of it. There is no region again until Husk is reopened.
+ */
+bool tl_xmem_give_back(void);
+
 /* Whether p is within dist bytes of the executable region (a JIT asking for code memory near its own code). */
 bool tl_xmem_near(const void *p, size_t dist);
 

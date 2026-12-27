@@ -173,6 +173,7 @@ final class JITCoordinator: ObservableObject {
     static var trollStoreAuto: Bool { UserDefaults.standard.object(forKey: trollStoreAutoKey) as? Bool ?? true }
 
     func enableAtLaunchIfAsked() {
+        guard !JITBootstrap.android17HasMemory else { return }
         if !autoTried, JITBootstrap.isInstalledWithTrollStore, Self.trollStoreAuto {
             autoTried = true
             guard !JITBootstrap.ready else { return }
@@ -197,6 +198,11 @@ final class JITCoordinator: ObservableObject {
         guard !JITBootstrap.ready else { return }
         error = nil
         connectionProblem = nil
+        if JITBootstrap.android17HasMemory {
+            error = "Android 17 took the memory JIT needs. Close Husk and open it again to turn JIT on."
+            showSetup = true
+            return
+        }
         switch resolvedMethod {
         case .automatic:
             assertionFailure("Automatic must resolve to a concrete JIT method")
