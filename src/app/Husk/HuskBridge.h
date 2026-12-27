@@ -121,6 +121,7 @@ void husk_balloon_set_bytes(int64_t target_bytes);
 void tl_ld_set_aot_dir(const char *dir);
 #include "../../translation-layer-next/husk-tl-aot.h"
 #include "../../translation-layer-next/husk-tl-codesign.h"
+#include "../../translation-layer-next/husk-tl-xmem.h"
 
 /* --- The Kernarium runtime (KernariumScreen.swift) ---
    Not QEMU's: this is the other guest backend, loaded from the app's own Frameworks by

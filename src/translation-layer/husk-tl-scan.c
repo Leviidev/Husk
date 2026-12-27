@@ -114,7 +114,7 @@ static bool starts_native_activity(const char *const *paths, int count, bool *by
             found = man ? (memmem(data, len, name16, sizeof(name16)) || memmem(data, len, name8, sizeof(name8) - 1))
                         : memmem(data, len, desc, sizeof(desc) - 1) != NULL;
             if (found && man && by_manifest) *by_manifest = true;
-            if (owned) free((void *)data);
+            tl_zip_release(data, owned);
         }
         tl_zip_close(&z);
     }
@@ -349,7 +349,7 @@ char *husk_tl_scan(const char *const *paths, int count)
                 tl_elf_analyze(data, len, rep);
                 static const char u6[] = "UnityPlayerForActivityOrService";
                 if (!strcmp(file, "libunity.so") && memmem(data, len, u6, sizeof(u6) - 1)) eng.unity6 = true;
-                if (owned) free((void *)data);
+                tl_zip_release(data, owned);
             } else {
                 memset(rep, 0, sizeof(*rep));
                 rep->packing = "none";

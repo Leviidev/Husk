@@ -93,7 +93,7 @@ public class KeyEvent extends InputEvent {
     public final boolean isSymPressed() { return false; }
     public final boolean isCapsLockOn() { return false; }
     public final boolean isNumLockOn() { return false; }
-    public final boolean isPrintingKey() { return getUnicodeChar() != 0; }
+    public final boolean isPrintingKey() { return getKeyCharacterMap().isPrintingKey(code); }
     public final long getEventTimeNanos() { return eventTime * 1000000L; }
     public final int getDisplayIdHusk() { return 0; }
     public static boolean isConfirmKey(int c) { return c == KEYCODE_DPAD_CENTER || c == KEYCODE_ENTER || c == KEYCODE_SPACE || c == KEYCODE_NUMPAD_ENTER; }

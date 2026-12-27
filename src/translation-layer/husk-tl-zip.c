@@ -5,13 +5,19 @@
  * stored entries, and deflated ones.
  *
  * The file is someone else's, so every offset and length is checked against
- * the mapping before it is used, with the arithmetic arranged so that the
+ * the file's size before it is used, with the arithmetic arranged so that the
  * check itself cannot overflow.
+ *
+ * The file is not mapped in one piece. An iOS app without the extended
+ * virtual addressing entitlement may have no free range as long as a large
+ * game's APK, so headers and deflated data are read, and only the central
+ * directory (while it is parsed) and the stored entries in use are mapped.
  */
 #include "husk-tl-internal.h"
 
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,6 +35,10 @@
 
 /* An APK with more files than this is not an APK. */
 #define MAX_ENTRIES     (1u << 20)
+
+#define END_SIZE        22u
+#define MAX_COMMENT     0xFFFFu
+#define INFLATE_CHUNK   (256u << 10)
 
 static void fail(char *err, size_t errlen, const char *fmt, ...)
 {
@@ -55,22 +65,68 @@ static bool in_file(const tl_zip *z, uint64_t off, uint64_t len)
     return off <= z->size && len <= z->size - off;
 }
 
-/* The end-of-central-directory record: the last thing in the file, followed
- * only by a comment of up to 64 KiB. Searched for from the end. */
-static bool find_end(const tl_zip *z, uint64_t *at)
+static bool read_at(const tl_zip *z, uint64_t off, void *out, size_t len)
 {
-    if (z->size < 22) {
+    uint8_t *p = out;
+    while (len > 0) {
+        ssize_t n = pread(z->fd, p, len, (off_t)off);
+        if (n < 0 && errno == EINTR) {
+            continue;
+        }
+        if (n <= 0) {
+            return false;
+        }
+        p += n;
+        off += (uint64_t)n;
+        len -= (size_t)n;
+    }
+    return true;
+}
+
+typedef struct mapping {
+    void          *base;
+    size_t         len;
+    const uint8_t *data;    /* the byte asked for; base is its page */
+} mapping;
+
+/* Map [off, off+len), which the caller has checked lies inside the file. */
+static bool map_range(const tl_zip *z, uint64_t off, uint64_t len, mapping *m)
+{
+    size_t lead = (size_t)(off % (uint64_t)getpagesize());
+    m->len = (size_t)len + lead;
+    m->base = mmap(NULL, m->len, PROT_READ, MAP_PRIVATE, z->fd, (off_t)(off - lead));
+    if (m->base == MAP_FAILED) {
         return false;
     }
-    uint64_t lowest = z->size > 22 + 0xFFFF ? z->size - 22 - 0xFFFF : 0;
-    for (uint64_t i = z->size - 22 + 1; i-- > lowest;) {
-        const uint8_t *p = z->map + i;
-        if (rd32(p) == SIG_END && i + 22 + rd16(p + 20) <= z->size) {
-            *at = i;
-            return true;
+    m->data = (const uint8_t *)m->base + lead;
+    return true;
+}
+
+/* The end-of-central-directory record: the last thing in the file, followed
+ * only by a comment of up to 64 KiB. Searched for from the end. */
+static bool find_end(const tl_zip *z, uint64_t *at, uint8_t record[END_SIZE])
+{
+    if (z->size < END_SIZE) {
+        return false;
+    }
+    size_t len = z->size > END_SIZE + MAX_COMMENT ? END_SIZE + MAX_COMMENT : (size_t)z->size;
+    uint64_t start = z->size - len;
+    uint8_t *tail = malloc(len);
+    if (!tail || !read_at(z, start, tail, len)) {
+        free(tail);
+        return false;
+    }
+    bool found = false;
+    for (size_t i = len - END_SIZE + 1; !found && i-- > 0;) {
+        const uint8_t *p = tail + i;
+        if (rd32(p) == SIG_END && i + END_SIZE + rd16(p + 20) <= len) {
+            *at = start + i;
+            memcpy(record, p, END_SIZE);
+            found = true;
         }
     }
-    return false;
+    free(tail);
+    return found;
 }
 
 /* Sizes and offsets too large for 32 bits are 0xFFFFFFFF in the fixed record
@@ -108,6 +164,58 @@ static bool apply_zip64_extra(const uint8_t *extra, uint16_t len, tl_zip_entry *
     return !(need_usize || need_csize || need_offset);
 }
 
+static bool read_directory(tl_zip *z, const uint8_t *cd, uint64_t cd_size, uint64_t count,
+                           char *err, size_t errlen)
+{
+    uint64_t pos = 0;
+    for (uint64_t i = 0; i < count; i++) {
+        if (pos > cd_size || cd_size - pos < 46 || rd32(cd + pos) != SIG_CENTRAL) {
+            fail(err, errlen, "damaged central directory at entry %llu",
+                 (unsigned long long)i);
+            return false;
+        }
+        const uint8_t *c = cd + pos;
+        uint16_t name_len = rd16(c + 28);
+        uint16_t extra_len = rd16(c + 30);
+        uint16_t comment_len = rd16(c + 32);
+        uint64_t record = 46ull + name_len + extra_len + comment_len;
+        if (cd_size - pos < record) {
+            fail(err, errlen, "central directory entry runs past its end");
+            return false;
+        }
+
+        tl_zip_entry *en = &z->entries[z->count];
+        en->flags = rd16(c + 8);
+        en->method = rd16(c + 10);
+        en->csize = rd32(c + 20);
+        en->usize = rd32(c + 24);
+        en->local_offset = rd32(c + 42);
+        if (!apply_zip64_extra(c + 46 + name_len, extra_len, en,
+                               en->usize == 0xFFFFFFFFu, en->csize == 0xFFFFFFFFu,
+                               en->local_offset == 0xFFFFFFFFu)) {
+            fail(err, errlen, "damaged ZIP64 field in entry %llu",
+                 (unsigned long long)i);
+            return false;
+        }
+        en->name = malloc((size_t)name_len + 1);
+        if (!en->name) {
+            fail(err, errlen, "out of memory");
+            return false;
+        }
+        memcpy(en->name, c + 46, name_len);
+        en->name[name_len] = '\0';
+        /* A NUL inside a name would make it match something it is not. */
+        if (strlen(en->name) != name_len) {
+            free(en->name);
+            en->name = NULL;
+        } else {
+            z->count++;
+        }
+        pos += record;
+    }
+    return true;
+}
+
 bool tl_zip_open(tl_zip *z, const char *path, char *err, size_t errlen)
 {
     memset(z, 0, sizeof(*z));
@@ -124,42 +232,37 @@ bool tl_zip_open(tl_zip *z, const char *path, char *err, size_t errlen)
         tl_zip_close(z);
         return false;
     }
-    z->size = (size_t)st.st_size;
-    void *map = mmap(NULL, z->size, PROT_READ, MAP_PRIVATE, z->fd, 0);
-    if (map == MAP_FAILED) {
-        fail(err, errlen, "cannot map: %s", strerror(errno));
-        z->size = 0;
-        tl_zip_close(z);
-        return false;
-    }
-    z->map = map;
+    z->size = (uint64_t)st.st_size;
 
     uint64_t end;
-    if (!find_end(z, &end)) {
+    uint8_t e[END_SIZE];
+    if (!find_end(z, &end, e)) {
         fail(err, errlen, "not a ZIP file (no end-of-directory record)");
         tl_zip_close(z);
         return false;
     }
-    const uint8_t *e = z->map + end;
     uint64_t count = rd16(e + 10);
     uint64_t cd_size = rd32(e + 12);
     uint64_t cd_off = rd32(e + 16);
 
     if (count == 0xFFFF || cd_size == 0xFFFFFFFFu || cd_off == 0xFFFFFFFFu) {
-        if (end < 20 || rd32(z->map + end - 20) != SIG_END64_LOC) {
+        uint8_t loc[20], rec[56];
+        if (end < sizeof(loc) || !read_at(z, end - sizeof(loc), loc, sizeof(loc))
+            || rd32(loc) != SIG_END64_LOC) {
             fail(err, errlen, "ZIP64 archive without a ZIP64 locator");
             tl_zip_close(z);
             return false;
         }
-        uint64_t rec = rd64(z->map + end - 20 + 8);
-        if (!in_file(z, rec, 56) || rd32(z->map + rec) != SIG_END64) {
+        uint64_t at = rd64(loc + 8);
+        if (!in_file(z, at, sizeof(rec)) || !read_at(z, at, rec, sizeof(rec))
+            || rd32(rec) != SIG_END64) {
             fail(err, errlen, "damaged ZIP64 end-of-directory record");
             tl_zip_close(z);
             return false;
         }
-        count = rd64(z->map + rec + 32);
-        cd_size = rd64(z->map + rec + 40);
-        cd_off = rd64(z->map + rec + 48);
+        count = rd64(rec + 32);
+        cd_size = rd64(rec + 40);
+        cd_off = rd64(rec + 48);
     }
 
     if (!in_file(z, cd_off, cd_size)) {
@@ -179,71 +282,105 @@ bool tl_zip_open(tl_zip *z, const char *path, char *err, size_t errlen)
         tl_zip_close(z);
         return false;
     }
-
-    uint64_t pos = cd_off;
-    const uint64_t limit = cd_off + cd_size;
-    for (uint64_t i = 0; i < count; i++) {
-        if (pos > limit || limit - pos < 46 || rd32(z->map + pos) != SIG_CENTRAL) {
-            fail(err, errlen, "damaged central directory at entry %llu",
-                 (unsigned long long)i);
-            tl_zip_close(z);
-            return false;
-        }
-        const uint8_t *c = z->map + pos;
-        uint16_t name_len = rd16(c + 28);
-        uint16_t extra_len = rd16(c + 30);
-        uint16_t comment_len = rd16(c + 32);
-        uint64_t record = 46ull + name_len + extra_len + comment_len;
-        if (limit - pos < record) {
-            fail(err, errlen, "central directory entry runs past its end");
-            tl_zip_close(z);
-            return false;
-        }
-
-        tl_zip_entry *en = &z->entries[z->count];
-        en->flags = rd16(c + 8);
-        en->method = rd16(c + 10);
-        en->csize = rd32(c + 20);
-        en->usize = rd32(c + 24);
-        en->local_offset = rd32(c + 42);
-        if (!apply_zip64_extra(c + 46 + name_len, extra_len, en,
-                               en->usize == 0xFFFFFFFFu, en->csize == 0xFFFFFFFFu,
-                               en->local_offset == 0xFFFFFFFFu)) {
-            fail(err, errlen, "damaged ZIP64 field in entry %llu",
-                 (unsigned long long)i);
-            tl_zip_close(z);
-            return false;
-        }
-        en->name = malloc((size_t)name_len + 1);
-        if (!en->name) {
-            fail(err, errlen, "out of memory");
-            tl_zip_close(z);
-            return false;
-        }
-        memcpy(en->name, c + 46, name_len);
-        en->name[name_len] = '\0';
-        /* A NUL inside a name would make it match something it is not. */
-        if (strlen(en->name) != name_len) {
-            free(en->name);
-            en->name = NULL;
-        } else {
-            z->count++;
-        }
-        pos += record;
+    if (count == 0) {
+        return true;
     }
-    return true;
+
+    mapping cd;
+    if (!map_range(z, cd_off, cd_size, &cd)) {
+        fail(err, errlen, "cannot map the central directory: %s", strerror(errno));
+        tl_zip_close(z);
+        return false;
+    }
+    bool ok = read_directory(z, cd.data, cd_size, count, err, errlen);
+    munmap(cd.base, cd.len);
+    if (!ok) {
+        tl_zip_close(z);
+    }
+    return ok;
+}
+
+/* The stored entries mapped at the moment, in every open archive. */
+typedef struct view {
+    struct view        *next;
+    const tl_zip_entry *entry;
+    mapping             map;
+    unsigned            refs;
+} view;
+
+static view *g_views;
+static pthread_mutex_t g_views_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static const uint8_t *view_acquire(const tl_zip *z, const tl_zip_entry *e, uint64_t off)
+{
+    const uint8_t *data = NULL;
+    pthread_mutex_lock(&g_views_lock);
+    view *v = g_views;
+    while (v && v->entry != e) {
+        v = v->next;
+    }
+    if (v) {
+        v->refs++;
+        data = v->map.data;
+    } else if ((v = calloc(1, sizeof(*v))) != NULL) {
+        if (map_range(z, off, e->usize, &v->map)) {
+            v->entry = e;
+            v->refs = 1;
+            v->next = g_views;
+            g_views = v;
+            data = v->map.data;
+        } else {
+            int saved = errno;
+            free(v);
+            errno = saved;
+        }
+    }
+    pthread_mutex_unlock(&g_views_lock);
+    return data;
+}
+
+static void view_drop(view **at)
+{
+    view *v = *at;
+    *at = v->next;
+    munmap(v->map.base, v->map.len);
+    free(v);
+}
+
+void tl_zip_release(const uint8_t *data, bool owned)
+{
+    if (owned) {
+        free((void *)data);
+        return;
+    }
+    pthread_mutex_lock(&g_views_lock);
+    for (view **at = &g_views; *at; at = &(*at)->next) {
+        if ((*at)->map.data == data) {
+            if (--(*at)->refs == 0) {
+                view_drop(at);
+            }
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_views_lock);
 }
 
 void tl_zip_close(tl_zip *z)
 {
     if (z->entries) {
+        pthread_mutex_lock(&g_views_lock);
+        for (view **at = &g_views; *at;) {
+            if ((*at)->entry >= z->entries && (*at)->entry < z->entries + z->count) {
+                view_drop(at);
+            } else {
+                at = &(*at)->next;
+            }
+        }
+        pthread_mutex_unlock(&g_views_lock);
         for (size_t i = 0; i < z->count; i++) {
             free(z->entries[i].name);
         }
         free(z->entries);
-    }
-    if (z->map) {
-        munmap((void *)z->map, z->size);
     }
     if (z->fd >= 0) {
         close(z->fd);
@@ -260,6 +397,19 @@ const tl_zip_entry *tl_zip_find(const tl_zip *z, const char *name)
         }
     }
     return NULL;
+}
+
+/* The local header repeats the name and carries its own extra field, whose
+ * length need not match the central directory's. */
+bool tl_zip_data_offset(const tl_zip *z, const tl_zip_entry *e, uint64_t *off)
+{
+    uint8_t l[30];
+    if (!in_file(z, e->local_offset, sizeof(l)) || !read_at(z, e->local_offset, l, sizeof(l))
+        || rd32(l) != SIG_LOCAL) {
+        return false;
+    }
+    *off = e->local_offset + sizeof(l) + rd16(l + 26) + rd16(l + 28);
+    return true;
 }
 
 bool tl_zip_data(const tl_zip *z, const tl_zip_entry *e, size_t limit,
@@ -279,26 +429,28 @@ bool tl_zip_data(const tl_zip *z, const tl_zip_entry *e, size_t limit,
              (unsigned long long)e->usize);
         return false;
     }
-    /* The local header repeats the name and carries its own extra field,
-     * whose length need not match the central directory's. */
-    if (!in_file(z, e->local_offset, 30) || rd32(z->map + e->local_offset) != SIG_LOCAL) {
+    uint64_t data_off;
+    if (!tl_zip_data_offset(z, e, &data_off)) {
         fail(err, errlen, "%s: damaged local header", e->name);
         return false;
     }
-    const uint8_t *l = z->map + e->local_offset;
-    uint64_t data_off = e->local_offset + 30ull + rd16(l + 26) + rd16(l + 28);
     if (!in_file(z, data_off, e->csize)) {
         fail(err, errlen, "%s runs past the end of the file", e->name);
         return false;
     }
-    const uint8_t *data = z->map + data_off;
 
     if (e->method == 0) {
         if (e->csize != e->usize) {
             fail(err, errlen, "%s: stored entry with mismatched sizes", e->name);
             return false;
         }
-        *out = data;
+        static const uint8_t empty[1];
+        *out = e->usize ? view_acquire(z, e, data_off) : empty;
+        if (!*out) {
+            fail(err, errlen, "cannot map %s (%llu bytes): %s", e->name,
+                 (unsigned long long)e->usize, strerror(errno));
+            return false;
+        }
         *out_len = (size_t)e->usize;
         return true;
     }
@@ -307,8 +459,12 @@ bool tl_zip_data(const tl_zip *z, const tl_zip_entry *e, size_t limit,
         return false;
     }
 
+    size_t chunk = e->csize < INFLATE_CHUNK ? (size_t)e->csize : INFLATE_CHUNK;
     uint8_t *buf = malloc(e->usize ? (size_t)e->usize : 1);
-    if (!buf) {
+    uint8_t *in = malloc(chunk ? chunk : 1);
+    if (!buf || !in) {
+        free(buf);
+        free(in);
         fail(err, errlen, "out of memory inflating %s", e->name);
         return false;
     }
@@ -316,21 +472,24 @@ bool tl_zip_data(const tl_zip *z, const tl_zip_entry *e, size_t limit,
     memset(&zs, 0, sizeof(zs));
     if (inflateInit2(&zs, -MAX_WBITS) != Z_OK) {
         free(buf);
+        free(in);
         fail(err, errlen, "inflate failed to start");
         return false;
     }
-    /* zlib counts in uInt; feed and drain in chunks so entries over 4 GiB
-     * would work too, not that an APK should have one. */
+    /* zlib counts in uInt; drain in chunks so entries over 4 GiB would work
+     * too, not that an APK should have one. */
+    zs.next_out = buf;      /* an empty file deflates to two bytes, and zlib wants somewhere to put nothing */
     uint64_t in_left = e->csize, out_left = e->usize;
-    const uint8_t *in = data;
     uint8_t *dst = buf;
     int rc = Z_OK;
     while (rc == Z_OK) {
         if (zs.avail_in == 0 && in_left > 0) {
-            uInt n = in_left > 0x40000000u ? 0x40000000u : (uInt)in_left;
-            zs.next_in = (Bytef *)in;
+            uInt n = in_left > chunk ? (uInt)chunk : (uInt)in_left;
+            if (!read_at(z, data_off + (e->csize - in_left), in, n)) {
+                break;
+            }
+            zs.next_in = in;
             zs.avail_in = n;
-            in += n;
             in_left -= n;
         }
         if (zs.avail_out == 0 && out_left > 0) {
@@ -349,6 +508,7 @@ bool tl_zip_data(const tl_zip *z, const tl_zip_entry *e, size_t limit,
     }
     uint64_t produced = zs.total_out;
     inflateEnd(&zs);
+    free(in);
     if (rc != Z_STREAM_END || produced != e->usize) {
         free(buf);
         fail(err, errlen, "%s did not inflate cleanly", e->name);
@@ -388,7 +548,7 @@ int husk_tl_extract(const char *apk, const char *prefix, const char *out_dir)
         if (!tl_zip_data(&z, e, (size_t)512 << 20, &data, &len, &owned, err, sizeof(err))) continue;
         FILE *f = fopen(path, "wb");
         if (f) { fwrite(data, 1, len, f); fclose(f); written++; }
-        if (owned) free((void *)data);
+        tl_zip_release(data, owned);
     }
     tl_zip_close(&z);
     return written;

@@ -82,25 +82,33 @@ typedef struct tl_zip_entry {
 
 typedef struct tl_zip {
     int            fd;
-    const uint8_t *map;
-    size_t         size;
+    uint64_t       size;
     tl_zip_entry  *entries;
     size_t         count;
 } tl_zip;
 
-/* Reads the central directory. The file stays mapped until tl_zip_close(). */
+/* Reads the central directory. The file stays open until tl_zip_close(), but is never mapped whole: a large game's
+ * APK need not fit in the address space an app has left. */
 bool tl_zip_open(tl_zip *z, const char *path, char *err, size_t errlen);
 void tl_zip_close(tl_zip *z);
 const tl_zip_entry *tl_zip_find(const tl_zip *z, const char *name);
 
 /*
- * An entry's bytes. A stored entry points straight into the mapping and
+ * An entry's bytes. A stored entry is mapped from the file, on its own, and
  * `*owned` is false; a deflated one is inflated into a buffer the caller must
  * free(), and `*owned` is true. Entries larger than `limit` are refused.
+ *
+ * tl_zip_release() gives the bytes back, whichever kind they are. A stored
+ * entry's mapping is shared by everyone who asked for it, and goes with the
+ * last release or with tl_zip_close(), whichever is first.
  */
 bool tl_zip_data(const tl_zip *z, const tl_zip_entry *e, size_t limit,
                  const uint8_t **out, size_t *out_len, bool *owned,
                  char *err, size_t errlen);
+void tl_zip_release(const uint8_t *data, bool owned);
+
+/* Where an entry's bytes (as stored, compressed or not) begin in the file. False if its local header is damaged. */
+bool tl_zip_data_offset(const tl_zip *z, const tl_zip_entry *e, uint64_t *off);
 
 /* ------------------------------------------------------------------- ELF */
 

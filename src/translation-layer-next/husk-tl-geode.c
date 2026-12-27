@@ -136,7 +136,7 @@ static bool extract(tl_zip *z, const tl_zip_entry *e, const char *dest)
     FILE *f = fopen(tmp, "wb");
     bool ok = f && fwrite(data, 1, len, f) == len;
     if (f) fclose(f);
-    if (owned) free((void *)data);
+    tl_zip_release(data, owned);
     return ok && rename(tmp, dest) == 0;
 }
 
