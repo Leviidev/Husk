@@ -204,7 +204,14 @@ final class IncomingFiles: ObservableObject {
                 let copy = dir.appendingPathComponent(url.lastPathComponent)
                 do {
                     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                    try FileManager.default.copyItem(at: url, to: copy)
+                    // Coordinated: a security-scoped picker URL or an iCloud file is not
+                    // always readable with a plain copy (iOS 27 in particular).
+                    var coordinationError: NSError?
+                    var copyError: Error?
+                    NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { readable in
+                        do { try FileManager.default.copyItem(at: readable, to: copy) } catch { copyError = error }
+                    }
+                    if let failure = coordinationError ?? copyError { throw failure }
                     copies.append(copy)
                     // iOS's own copy (Documents/Inbox) is no use once Husk has one.
                     if url.path.contains("/Documents/Inbox/") { try? FileManager.default.removeItem(at: url) }
