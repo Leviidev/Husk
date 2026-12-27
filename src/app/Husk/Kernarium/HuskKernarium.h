@@ -82,6 +82,9 @@ void HuskKernariumCancelTouch(uint32_t slot);
 /// Asks the running guest to stop. The `HuskKernariumRun` call returns shortly after.
 void HuskKernariumRequestStop(void);
 
+/// Whether this process still has the unbroken addresses a guest needs. JIT and a loaded game take them until Husk closes.
+BOOL HuskKernariumHasRoom(void);
+
 /// The `HuskKernariumRun` result for a guest that never started because this process has no room for it.
 extern const int HuskKernariumMemoryRefused;
 

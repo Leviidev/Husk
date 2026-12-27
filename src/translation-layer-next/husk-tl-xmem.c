@@ -385,30 +385,6 @@ bool tl_xmem_alloc(size_t bytes, uint8_t **rx, uint8_t **rw)
     return ok;
 }
 
-bool tl_xmem_give_back(void)
-{
-    pthread_mutex_lock(&g_x.lock);
-    bool ok = !g_x.open;
-#if defined(__APPLE__) && !TARGET_OS_OSX && !TARGET_OS_SIMULATOR
-    /* Not tl_find_stikdebug_prewarmed(), which asks a debugger for a region when there is none. */
-    tl_dual_mapping *(*get)(void) = (tl_dual_mapping *(*)(void))dlsym(RTLD_DEFAULT, "husk_ios_jit_get_mapping");
-    tl_dual_mapping *m = ok && get ? get() : NULL;
-    if (m && m->size) {
-        /* Taking all of it fails when QEMU holds the top, and keeps QEMU from taking it from here on. */
-        ok = tl_jit_reserve_bottom(m->size);
-        if (ok) {
-            kern_return_t rw = vm_deallocate(mach_task_self(), (vm_address_t)m->rw_addr, m->size);
-            kern_return_t rx = vm_deallocate(mach_task_self(), (vm_address_t)m->rx_addr, m->size);
-            tl_log_line("xmem: gave back the %zu MiB region (rw %d, rx %d)", m->size >> 20, (int)rw, (int)rx);
-            m->rw_addr = NULL; m->rx_addr = NULL; m->size = 0;
-        }
-    }
-    if (ok) release_view_hold();
-#endif
-    pthread_mutex_unlock(&g_x.lock);
-    return ok;
-}
-
 ptrdiff_t tl_xmem_delta(void) { return g_x.rw - g_x.rx; }
 bool tl_xmem_near(const void *p, size_t dist)
 {

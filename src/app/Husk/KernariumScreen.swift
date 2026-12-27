@@ -18,9 +18,8 @@ enum KernariumRun {
     /// This launch is the one Husk was closed for.
     private(set) static var resumed = false
 
-    /// iOS keeps the JIT region's addresses taken until Husk closes, even once its memory is given back, and what is left does
-    /// not always hold Android 17. So the next launch starts it by itself, before anything claims JIT. Not after a launch that
-    /// already did: nothing would be different.
+    /// Nothing but closing Husk gives back the addresses JIT or a game took, so the next launch starts Android 17 by itself,
+    /// before JIT is asked for. Not after a launch that already did: nothing would be different.
     static func startNextLaunch() {
         needsRelaunch = true
         if !resumed { UserDefaults.standard.set(true, forKey: startNextKey) }
@@ -157,10 +156,11 @@ struct KernariumScreen: View {
         guard !KernariumRun.started else { return }
         if let why = KernariumGuest.unavailable { return end(why) }
         guard KernariumRelease.installed else { return end("Android 17 is not downloaded yet.") }
-        guard JITBootstrap.handToAndroid17() else {
+        guard HuskKernariumHasRoom() else {
             KernariumRun.startNextLaunch()
             return end(KernariumRun.relaunchMessage)
         }
+        JITBootstrap.android17Running = true
         KernariumRun.started = true
         UIApplication.shared.isIdleTimerDisabled = true
         Thread.detachNewThread {
@@ -169,7 +169,7 @@ struct KernariumScreen: View {
             DispatchQueue.main.async {
                 UIApplication.shared.isIdleTimerDisabled = false
                 KernariumRun.started = false
-                JITBootstrap.android17Ended()
+                JITBootstrap.android17Running = false
                 KernariumRun.needsRelaunch = result != nil && result != 0
                 if result == HuskKernariumMemoryRefused {
                     KernariumRun.startNextLaunch()

@@ -108,11 +108,13 @@ uint32_t HuskKernariumGuestMemoryMiB(uint32_t wanted, uint32_t processors) {
     return 0;
 }
 
-/// The longest run of free addresses in this process, which is what the guest kernel's 4 GiB window has to fit in.
-static uint64_t huskLongestFreeStretch(void) {
+BOOL HuskKernariumHasRoom(void) {
+    // The guest kernel's window, a little over 4 GiB, and the runtime's 1 GiB heap: one stretch has to hold both, because no
+    // other in an iOS process is long enough for either.
+    const uint64_t needed = 4295012352ull + (1ull << 30);
     task_vm_info_data_t task;
     mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
-    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&task, &count) != KERN_SUCCESS) return 0;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&task, &count) != KERN_SUCCESS) return YES;
     uint64_t longest = 0, end = task.min_address;
     vm_address_t address = task.min_address;
     while (address < task.max_address) {
@@ -127,13 +129,13 @@ static uint64_t huskLongestFreeStretch(void) {
         end = address;
     }
     if (task.max_address > end && task.max_address - end > longest) longest = task.max_address - end;
-    return longest;
+    fprintf(stderr, "kernarium: the longest free stretch of addresses is %llu MiB, and the guest needs %llu\n",
+            longest >> 20, needed >> 20);
+    return longest >= needed;
 }
 
 int HuskKernariumRun(MTKView *view, HuskKernariumRequest request) {
     if (!huskApi) return -1;
-    fprintf(stderr, "kernarium: the longest free stretch of addresses is %llu MiB; the guest's kernel needs 4097\n",
-            huskLongestFreeStretch() >> 20);
     kernarium_runtime_boot boot = {0};
     boot.struct_size = sizeof(boot);
     boot.width = request.width;

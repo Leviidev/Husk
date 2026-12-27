@@ -77,7 +77,7 @@ enum JITBootstrap {
     static func prewarm() -> Bool {
         if prewarmed { return true }
         if android17HasMemory {
-            letGoForAndroid17()
+            sendDebuggerAway()
             return false
         }
         // Before iOS 26 Husk can make the region itself where the device allows it (a jailbreak,
@@ -144,41 +144,22 @@ enum JITBootstrap {
         return ok
     }
 
-    /// Android 17 is running, or the region was given up for it in this run of Husk.
+    /// Android 17 is running, or a debugger that came for JIT meanwhile was sent away.
     ///
-    /// Its runtime needs one unbroken 4 GiB stretch of addresses, and without the extended-virtual-addressing entitlement a
-    /// process has room for one. The compressed heap takes exactly that, and the JIT region takes 512 MiB of the memory
-    /// limit the guest is sized against, so neither can stay while Android 17 runs. iOS frees the region's memory but keeps
-    /// its addresses taken, so the guest may still not fit: KernariumRun.startNextLaunch is for that.
-    static var android17HasMemory: Bool { android17Running || regionGivenUp }
-    nonisolated(unsafe) static private var android17Running = false
-    nonisolated(unsafe) static private var regionGivenUp = false
+    /// Its runtime needs more unbroken addresses than an app without the extended-virtual-addressing entitlement has left once
+    /// the compressed heap (4 GiB) and the JIT region are claimed, and iOS keeps the region's addresses taken until Husk closes.
+    /// So whichever is first keeps the other out: here JIT, and KernariumRun.startNextLaunch for Android 17.
+    static var android17HasMemory: Bool { android17Running || sentAway }
+    nonisolated(unsafe) static var android17Running = false
+    nonisolated(unsafe) static private var sentAway = false
 
-    /// Hands the JIT region and the compressed heap's addresses over before Android 17 starts. False when a game or the
-    /// emulator already runs from them, which only closing Husk undoes.
-    static func handToAndroid17() -> Bool {
-        guard husk_native_loaded_apk() == nil, tl_xmem_give_back() else { return false }
-        releaseUnusedCompressedHeap()
-        android17Running = true
-        if prewarmed {
-            prewarmed = false
-            regionGivenUp = true
-            letGoForAndroid17()
-        }
-        HuskLog.logFootprint("handed to Android 17")
-        return true
-    }
-
-    /// Android 17 is over. JIT can be turned on after it only when the region had not been claimed before it.
-    static func android17Ended() { android17Running = false }
-
-    /// A debugger that attached while Android 17 has the memory has nothing to hand out, and each stop would halt the guest.
-    private static func letGoForAndroid17() {
+    /// A debugger that attaches while Android 17 runs has no room to hand out, and each stop would halt the guest.
+    private static func sendDebuggerAway() {
         guard debuggedFlag, !detached else { return }
         HuskLog.log("jit", "Android 17 has the memory a JIT region needs; detaching the debugger")
         husk_ios_jit_detach()
         detached = true
-        regionGivenUp = true
+        sentAway = true
     }
 
     /// Whether to leave StikDebug attached after the region is held.
