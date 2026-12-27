@@ -94,7 +94,6 @@ struct KernariumScreen: View {
     @State private var status = "Starting Android 17…"
     @State private var showStatus = true
     @State private var over = false
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -116,10 +115,14 @@ struct KernariumScreen: View {
         // The guest draws edge to edge; the status bar is Husk's, not the guest's.
         .statusBarHidden(true)
         .onAppear(perform: boot)
-        // iOS revokes the GPU within seconds of the app leaving the foreground; the runtime holds
-        // the guest's requests until it is back.
-        .onChange(of: scenePhase) { phase in
-            HuskKernariumSetGPUHold(phase == .active ? 0 : 1)
+        // iOS revokes the GPU within seconds of the app leaving the foreground, so the runtime holds the guest's requests
+        // until it is back. An app beside others on an iPad can be on screen and inactive, where the guest has to go on
+        // drawing: only the background counts.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            HuskKernariumSetGPUHold(1)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            HuskKernariumSetGPUHold(0)
         }
     }
 
