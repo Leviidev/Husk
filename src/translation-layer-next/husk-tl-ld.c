@@ -322,8 +322,9 @@ static bool fetch_from_apks(const char *name, uint8_t **out, size_t *len)
             }
             if (!owned) {
                 uint8_t *copy = malloc(n);
+                if (copy) memcpy(copy, data, n);
+                tl_zip_release(data, owned);
                 if (!copy) return false;
-                memcpy(copy, data, n);
                 data = copy;
             }
             *out = (uint8_t *)data;

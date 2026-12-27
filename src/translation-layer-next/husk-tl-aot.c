@@ -364,9 +364,9 @@ int husk_aot_prepare(const char *const *apks, int napks, const char *cache_dir, 
         if (len > 2 && data[0] == 0x1f && data[1] == 0x8b) {
             size_t ulen = 0;
             uint8_t *u = gunzip(data, len, &ulen);
-            if (!u) { if (owned) free((void *)data); snprintf(err, errlen, "%s: gzip data could not be unpacked", libs[k].name); ready = -1; goto out; }
+            if (!u) { tl_zip_release(data, owned); snprintf(err, errlen, "%s: gzip data could not be unpacked", libs[k].name); ready = -1; goto out; }
             tl_log_line("aot: %s is gzip data (%zu KiB), %zu KiB unpacked", libs[k].name, len >> 10, ulen >> 10);
-            if (owned) free((void *)data);
+            tl_zip_release(data, owned);
             data = u; len = ulen; owned = true;
         }
         int r;
@@ -378,7 +378,7 @@ int husk_aot_prepare(const char *const *apks, int napks, const char *cache_dir, 
             tl_log_line("aot: %s is not an arm64 ELF library, left alone", libs[k].name);
             r = 0;
         }
-        if (owned) free((void *)data);
+        tl_zip_release(data, owned);
         if (r < 0) {
             /* one library that will not convert must not stop the rest: JIT-less still runs on those that did */
             tl_log_line("aot: %s skipped: %s", libs[k].name, err);
@@ -389,7 +389,7 @@ int husk_aot_prepare(const char *const *apks, int napks, const char *cache_dir, 
     }
     if (progress) progress(user, nlibs, nlibs, NULL);
 out:
-    for (int a = 0; a < napks; a++) if (z[a].map) tl_zip_close(&z[a]);
+    for (int a = 0; a < napks; a++) if (z[a].entries) tl_zip_close(&z[a]);
     free(z); free(libs);
     return ready;
 }
