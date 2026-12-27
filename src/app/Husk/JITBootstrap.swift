@@ -76,6 +76,10 @@ enum JITBootstrap {
     @discardableResult
     static func prewarm() -> Bool {
         if prewarmed { return true }
+        if android17HasMemory {
+            sendDebuggerAway()
+            return false
+        }
         // Before iOS 26 Husk can make the region itself where the device allows it (a jailbreak,
         // a debugger that attached and let go such as TrollStore's enable-jit, or dynamic-codesigning),
         // so it does not wait for CS_DEBUGGED there if jailbroken: Dopamine hides that flag from apps unless
@@ -140,6 +144,24 @@ enum JITBootstrap {
         return ok
     }
 
+    /// Android 17 is running, or a debugger that came for JIT meanwhile was sent away.
+    ///
+    /// Its runtime needs more unbroken addresses than an app without the extended-virtual-addressing entitlement has left once
+    /// the compressed heap (4 GiB) and the JIT region are claimed, and iOS keeps the region's addresses taken until Husk closes.
+    /// So whichever is first keeps the other out: here JIT, and KernariumRun.startNextLaunch for Android 17.
+    static var android17HasMemory: Bool { android17Running || sentAway }
+    nonisolated(unsafe) static var android17Running = false
+    nonisolated(unsafe) static private var sentAway = false
+
+    /// A debugger that attaches while Android 17 runs has no room to hand out, and each stop would halt the guest.
+    private static func sendDebuggerAway() {
+        guard debuggedFlag, !detached else { return }
+        HuskLog.log("jit", "Android 17 has the memory a JIT region needs; detaching the debugger")
+        husk_ios_jit_detach()
+        detached = true
+        sentAway = true
+    }
+
     /// Whether to leave StikDebug attached after the region is held.
     ///
     /// While a debugger is attached, every stop event (a `brk`, a signal, a
@@ -166,6 +188,7 @@ enum JITBootstrap {
     /// Whether Husk has JIT now: a debugger marked it, or the region is already held. Before iOS 26 this tries, once, to make
     /// the region itself, which is all TrollStore and jailbroken devices need. Cheap after the first call, and logs nothing.
     static var ready: Bool {
+        if android17HasMemory { return false }
         if debuggedFlag || prewarmed || isLive { return true }
         guard canGrantOwnJIT, !selfGrantTried else { return false }
         return prewarm()

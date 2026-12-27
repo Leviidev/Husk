@@ -157,6 +157,7 @@ struct KernariumPage: View {
     @ObservedObject private var router = Router.shared
     @State private var running = false
     @State private var confirmDelete = false
+    @State private var confirmQuit = false
 
     var body: some View {
         HuskForm {
@@ -168,7 +169,9 @@ struct KernariumPage: View {
                 }
             } footer: {
                 Text("Android 17 on a real Linux kernel, separate from the translation layer and the Android emulator. It does not "
-                   + "need JIT. The first start takes about a minute. To leave, power Android off, or close Husk. "
+                   + "need JIT, and the two do not fit together: with JIT on, Husk has to be closed and opened again to start Android 17, "
+                   + "and again to play a game that needs JIT. "
+                   + "The first start takes about a minute. To leave, power Android off, or close Husk. "
                    + "Apps that ask Google to check the device will refuse to run.")
             }
 
@@ -197,6 +200,16 @@ struct KernariumPage: View {
         } message: {
             Text("Every app and file in it is deleted too.")
         }
+        .confirmationDialog("Close Husk?", isPresented: $confirmQuit, titleVisibility: .visible) {
+            Button("Close Husk") {
+                KernariumRun.startNextLaunch()
+                CrashReport.gameEnded()
+                HuskLog.flushNow()
+                exit(0)
+            }
+        } message: {
+            Text("JIT or a game is using the memory Android 17 needs. Husk closes; open it again and Android 17 starts by itself.")
+        }
         .fullScreenCover(isPresented: $running) { KernariumScreen { running = false } }
     }
 
@@ -224,7 +237,9 @@ struct KernariumPage: View {
                 Text("The Android emulator is running, and there is not enough memory for both. Close Husk and open it again to "
                    + "start Android 17.").foregroundStyle(.secondary)
             } else {
-                Button { running = true } label: { Label("Start Android 17", systemImage: "power") }
+                Button { if HuskKernariumHasRoom() { running = true } else { confirmQuit = true } } label: {
+                    Label("Start Android 17", systemImage: "power")
+                }
             }
         }
     }

@@ -2,6 +2,7 @@
 #import "HuskKernarium.h"
 
 #include <dlfcn.h>
+#include <mach/mach.h>
 #include <math.h>
 #include <atomic>
 #include <stdio.h>
@@ -107,6 +108,32 @@ uint32_t HuskKernariumGuestMemoryMiB(uint32_t wanted, uint32_t processors) {
     return 0;
 }
 
+BOOL HuskKernariumHasRoom(void) {
+    // The guest kernel's window, a little over 4 GiB, and the runtime's 1 GiB heap: one stretch has to hold both, because no
+    // other in an iOS process is long enough for either.
+    const uint64_t needed = 4295012352ull + (1ull << 30);
+    task_vm_info_data_t task;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&task, &count) != KERN_SUCCESS) return YES;
+    uint64_t longest = 0, end = task.min_address;
+    vm_address_t address = task.min_address;
+    while (address < task.max_address) {
+        vm_size_t size = 0;
+        natural_t depth = 0;
+        vm_region_submap_info_data_64_t info;
+        count = VM_REGION_SUBMAP_INFO_COUNT_64;
+        if (vm_region_recurse_64(mach_task_self(), &address, &size, &depth, (vm_region_recurse_info_t)&info, &count)
+            != KERN_SUCCESS) break;
+        if (address > end && address - end > longest) longest = address - end;
+        address += size;
+        end = address;
+    }
+    if (task.max_address > end && task.max_address - end > longest) longest = task.max_address - end;
+    fprintf(stderr, "kernarium: the longest free stretch of addresses is %llu MiB, and the guest needs %llu\n",
+            longest >> 20, needed >> 20);
+    return longest >= needed;
+}
+
 int HuskKernariumRun(MTKView *view, HuskKernariumRequest request) {
     if (!huskApi) return -1;
     kernarium_runtime_boot boot = {0};
@@ -154,6 +181,8 @@ void HuskKernariumCancelTouch(uint32_t slot) {
 void HuskKernariumRequestStop(void) {
     if (huskApi && huskApi->request_stop) huskApi->request_stop();
 }
+
+const int HuskKernariumMemoryRefused = KERNARIUM_RUNTIME_RESULT_MEMORY_REFUSED;
 
 NSString *HuskKernariumDescribe(int result) {
     switch (result) {

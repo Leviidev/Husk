@@ -13,6 +13,34 @@ enum KernariumLab {
 enum KernariumRun {
     static var started = false
     static var needsRelaunch = false
+
+    private static let startNextKey = "husk.kernarium.startNext"
+    /// This launch is the one Husk was closed for.
+    private(set) static var resumed = false
+    private static var asked = false
+
+    /// Nothing but closing Husk gives back the addresses JIT or a game took, so the next launch starts Android 17 by itself,
+    /// before JIT is asked for. Not after a launch that already did: nothing would be different.
+    static func startNextLaunch() {
+        needsRelaunch = true
+        if !resumed { UserDefaults.standard.set(true, forKey: startNextKey) }
+    }
+
+    /// At launch: whether Husk was closed to start Android 17. Only the first call in a process answers: the root view appears
+    /// again whenever a screen over it closes, and a request made since is for the next launch.
+    static func takeStartNext() -> Bool {
+        guard !asked else { return false }
+        asked = true
+        guard UserDefaults.standard.bool(forKey: startNextKey) else { return false }
+        UserDefaults.standard.removeObject(forKey: startNextKey)
+        resumed = KernariumGuest.unavailable == nil && KernariumRelease.installed
+        return resumed
+    }
+
+    static var relaunchMessage: String {
+        resumed ? "iOS did not give Husk enough memory for Android 17. Restarting the device may help."
+                : "JIT or a game is using the memory Android 17 needs. Close Husk and open it again: Android 17 then starts by itself."
+    }
 }
 
 /// The view the runtime draws into. The run call blocks for the session and SwiftUI rebuilds
@@ -132,6 +160,11 @@ struct KernariumScreen: View {
         guard !KernariumRun.started else { return }
         if let why = KernariumGuest.unavailable { return end(why) }
         guard KernariumRelease.installed else { return end("Android 17 is not downloaded yet.") }
+        guard HuskKernariumHasRoom() else {
+            KernariumRun.startNextLaunch()
+            return end(KernariumRun.relaunchMessage)
+        }
+        JITBootstrap.android17Running = true
         KernariumRun.started = true
         UIApplication.shared.isIdleTimerDisabled = true
         Thread.detachNewThread {
@@ -140,8 +173,12 @@ struct KernariumScreen: View {
             DispatchQueue.main.async {
                 UIApplication.shared.isIdleTimerDisabled = false
                 KernariumRun.started = false
+                JITBootstrap.android17Running = false
                 KernariumRun.needsRelaunch = result != nil && result != 0
-                if result == 0, let close { close() } else { end(message) }
+                if result == HuskKernariumMemoryRefused {
+                    KernariumRun.startNextLaunch()
+                    end(KernariumRun.relaunchMessage)
+                } else if result == 0, let close { close() } else { end(message) }
             }
         }
     }
