@@ -201,8 +201,9 @@ check("good: system libraries", r["systemLibraries"] == ["libc.so", "liblog.so",
       r["systemLibraries"])
 rr = lib(r, "librelr.so")
 check("relr: recognised", rr["packing"] == "relr" and rr["compressed"], rr)
-check("relr: count matches llvm-readelf", rr["relocations"] == readelf_relocs(relr),
-      (rr["relocations"], readelf_relocs(relr)))
+# Compared with the unpacked build: some llvm-readelf versions print RELR words, not the relocations.
+check("relr: count matches the unpacked build", rr["relocations"] == readelf_relocs(flat),
+      (rr["relocations"], readelf_relocs(flat)))
 
 r = scan(old_apk)
 check("old: verdict", r["verdict"] == "nativeWithWork", r["summary"])
