@@ -360,8 +360,13 @@ final class JITCoordinator: ObservableObject {
             } else {
                 status = "JIT is on."
                 error = nil
-                attachGeneration += 1
                 log("built-in helper attached")
+                // Claim the region here, while the helper is still attached.
+                // SwiftUI onChange(of: attachGeneration) does not run evaluate()
+                // on iPadOS 27 before the extension is suspended, so MAP_JIT never
+                // happens if we only bump the generation.
+                JITBootstrap.prewarm()
+                attachGeneration += 1
             }
         }
 
