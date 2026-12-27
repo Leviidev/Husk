@@ -86,8 +86,9 @@ enum LibraryRoute: Hashable {
 
     /// Pick APKs or bundles; Husk then asks where they go.
     func addSomething() {
-        // .folder too: a PS4 game is an extracted folder
-        HuskFilePicker.present(types: [.item, .folder]) { urls in IncomingFiles.shared.receive(urls) }
+        // Files only, as copies: iOS 27's picker never calls back if this sheet also asks for
+        // folders, or if it opens the original in place. A PS4 game folder is dropped on Import.
+        HuskFilePicker.present(types: [.item], asCopy: true) { urls in IncomingFiles.shared.receive(urls) }
     }
 }
 

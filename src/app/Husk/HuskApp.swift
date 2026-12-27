@@ -87,17 +87,20 @@ struct HuskApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if KernariumLab.enabled {
-                KernariumScreen()
-            } else {
-                ContentView()
-                // An APK shared to Husk, or opened in it from Files.
-                .onOpenURL { url in
-                    // husk://open_app?unique_identifier=… from a Home Screen clip; anything else may be a shared APK
-                    if GameLink.handle(url) { return }
-                    if SigningCertificate.shared.handle(url) { return }   // husk://certificate from SideStore / AltStore
-                    if !AppClip.handle(url) { IncomingFiles.shared.receive(url) }
+            Group {
+                if KernariumLab.enabled {
+                    KernariumScreen()
+                } else {
+                    ContentView()
                 }
+            }
+            // An APK shared to Husk, or opened in it from Files. On the group so a
+            // Kernarium lab run still receives it, not only the tab UI.
+            .onOpenURL { url in
+                // husk://open_app?unique_identifier=… from a Home Screen clip; anything else may be a shared APK
+                if GameLink.handle(url) { return }
+                if SigningCertificate.shared.handle(url) { return }   // husk://certificate from SideStore / AltStore
+                if !AppClip.handle(url) { IncomingFiles.shared.receive(url) }
             }
         }
     }

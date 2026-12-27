@@ -50,11 +50,16 @@ enum HuskTop {
 /// does nothing -- when more than one is attached anywhere above or beside it, or when its host view is rebuilt
 /// while it is up. This is presented from the topmost view controller instead, with nothing of the view tree
 /// involved, and a failure is reported rather than dropped.
+///
+/// Copies (`asCopy: true`) are the default: on iOS 26/27 the open-in-place picker often never calls back
+/// (Open does nothing), especially when files and folders are asked for together, or when the app was
+/// installed over usbmuxd/`devicectl`. A folder still has to be opened in place — you cannot copy one —
+/// so pass `asCopy: false` and only `.folder` for that case.
 @MainActor
 enum HuskFilePicker {
     private static var live: Coordinator?
 
-    static func present(types: [UTType] = [.item], multiple: Bool = true, asCopy: Bool = false,
+    static func present(types: [UTType] = [.item], multiple: Bool = true, asCopy: Bool = true,
                         onPick: @escaping ([URL]) -> Void, onFail: ((String) -> Void)? = nil,
                         onCancel: (() -> Void)? = nil) {
         if let previous = live {
@@ -64,7 +69,10 @@ enum HuskFilePicker {
                 shown.dismiss(animated: false)
             }
         }
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: asCopy)
+        // Files and folders in one sheet: iOS 27 never delivers the pick. Folders cannot be copied.
+        let copying = asCopy && !types.contains(where: { $0.conforms(to: .folder) || $0 == .folder })
+        HuskLog.log("ui", "file picker: types=\(types.map(\.identifier).joined(separator: ",")) asCopy=\(copying)")
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: copying)
         picker.allowsMultipleSelection = multiple
         if #available(iOS 16.0, *) { picker.shouldShowFileExtensions = true }
         let coordinator = Coordinator(picker: picker, onPick: onPick, onCancel: onCancel)
@@ -151,11 +159,11 @@ enum HuskFilePicker {
 extension View {
     /// Present the file picker when `isPresented` turns true (and turn it back off), calling `onPick` with what was chosen.
     func huskFilePicker(isPresented: Binding<Bool>, types: [UTType] = [.item], multiple: Bool = true,
-                        onPick: @escaping ([URL]) -> Void) -> some View {
+                        asCopy: Bool = true, onPick: @escaping ([URL]) -> Void) -> some View {
         onChange(of: isPresented.wrappedValue) { shown in
             guard shown else { return }
             isPresented.wrappedValue = false
-            HuskFilePicker.present(types: types, multiple: multiple, onPick: onPick)
+            HuskFilePicker.present(types: types, multiple: multiple, asCopy: asCopy, onPick: onPick)
         }
     }
 }

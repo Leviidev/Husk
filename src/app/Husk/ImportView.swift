@@ -60,7 +60,15 @@ struct ImportView: View {
             Text(UIDevice.current.userInterfaceIdiom == .pad ? "Drop an APK file here" : "Pick an APK from Files")
                 .font(.system(size: 15)).foregroundStyle(Console.textDim)
             if UIDevice.current.userInterfaceIdiom == .pad { Text("or").font(.system(size: 13)).foregroundStyle(Console.textDim) }
-            Button { dismiss(); router.addSomething() } label: {
+            Button {
+                // The picker must not be presented from this sheet: dismissing it would take
+                // the picker with it, and iOS 27 then never delivers the file.
+                dismiss()
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 450_000_000)
+                    Router.shared.addSomething()
+                }
+            } label: {
                 Text("Select File").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 28).frame(height: 44)
                     .background(Console.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
