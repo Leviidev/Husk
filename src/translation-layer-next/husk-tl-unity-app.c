@@ -178,6 +178,7 @@ static void *heartbeat_thread(void *arg)
         tl_log_line("unity: alive: %lu frames (+%lu)", f, f - last);
 #endif
         last = f;
+        { void tl_jni_alloc_report(void); if (tick >= 40 ? tick % 3 == 0 : tick % 10 == 9) tl_jni_alloc_report(); }
         { extern volatile struct { uint64_t count, x21, impl, mask; } tl_va_clobber;
           static uint64_t seen;
           if (tl_va_clobber.count != seen) {
@@ -460,6 +461,7 @@ static bool launch(int engine, const char *apk, const char *data_dir, void *meta
         husk_native_unload();
     }
     if (!atomic_compare_exchange_strong(&A.state, &expected, HUSK_UNITY_STARTING)) return false;
+    tl_guest_memory_begin();
     A.engine = engine;
     snprintf(A.apk, sizeof(A.apk), "%s", apk);
     snprintf(A.data, sizeof(A.data), "%s", data_dir);
@@ -556,6 +558,7 @@ void husk_java_set_insets(int left, int top, int right, int bottom, int keyboard
     if (java_running()) tl_javaapp_set_insets(left, top, right, bottom, keyboard);
 }
 void husk_java_set_night_mode(int night) { g_java_night = night != 0; }
+void husk_java_set_frame_sync(int on) { tl_javaapp_set_frame_sync(on != 0); }
 void husk_java_insert_text(const char *utf8) { if (java_running()) tl_javaapp_text(utf8); }
 void husk_java_delete_backward(void) { if (java_running()) tl_javaapp_text_delete(); }
 void husk_java_text_action(void) { if (java_running()) tl_javaapp_text_action(); }
@@ -565,8 +568,10 @@ void husk_java_keyboard_closed(void) { if (java_running()) tl_javaapp_keyboard_c
 void husk_java_back(void) { if (atomic_load(&A.state) == HUSK_UNITY_RUNNING && A.engine == ENGINE_JAVA) tl_javaapp_back(); }
 void tl_web_attach(void *screen_view, void *container, float scale, bool fresh);
 bool tl_web_hit(float x, float y);
+int tl_web_parent_scroll_axes(float x, float y);
 void husk_java_web_attach(void *screen_view, void *container, float scale, int fresh) { tl_web_attach(screen_view, container, scale, fresh != 0); }
 int husk_java_web_hit(float x, float y) { return java_running() && tl_web_hit(x, y) ? 1 : 0; }
+int husk_java_web_parent_scroll_axes(float x, float y) { return java_running() ? tl_web_parent_scroll_axes(x, y) : 0; }
 void husk_java_key(int android_keycode, int down) { if (atomic_load(&A.state) == HUSK_UNITY_RUNNING && A.engine == ENGINE_JAVA) tl_javaapp_key(android_keycode, down != 0); }
 int husk_flutter_is_app(const char *apk) { return tl_flutter_is_app(apk) ? 1 : 0; }
 void husk_flutter_set_pixel_ratio(float ratio) { tl_flutter_set_pixel_ratio(ratio); }

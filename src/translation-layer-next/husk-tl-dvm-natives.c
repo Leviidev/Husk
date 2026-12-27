@@ -506,6 +506,59 @@ NAT(System_specialProperties)
 }
 NAT(System_setStream) { (void)self; (void)ret; (void)a; return true; }   /* setIn0/setOut0/setErr0: the Java side keeps the field */
 
+/* ================================================================== libcore's Linux-backed process information */
+
+enum { DVM_APP_UID = 10100 };
+
+static jobj *platform_record(const char *cls_name, const char *signature, const jvalue *args)
+{
+    dvm_class *c = dvm_class_of(dvm_class_named(cls_name));
+    if (!c) { dvm_throw("java/lang/NoClassDefFoundError", "%s", cls_name); return NULL; }
+    if (!dvm_ensure_init(c)) return NULL;
+    dvm_method *init = dvm_find_method(c, "<init>", signature, false);
+    if (!init) { dvm_throw("java/lang/NoSuchMethodError", "%s.<init>%s", cls_name, signature); return NULL; }
+    jobj *record = dvm_new_object(c->jc);
+    dvm_slots(record);
+    jvalue result;
+    if (!dvm_call(init, record, args, &result)) return NULL;
+    return record;
+}
+
+NAT(Linux_nativeGetuid) { (void)self; (void)a; *ret = I(DVM_APP_UID); return true; }
+NAT(Linux_getpwuid)
+{
+    (void)self;
+    int32_t uid = a[0].i;
+    if (uid != DVM_APP_UID) { *ret = L(NULL); return true; }
+    jvalue args[5] = {
+        L(dvm_new_string_utf8("u0_a100")), I(uid), I(uid),
+        L(dvm_new_string_utf8("/data")), L(dvm_new_string_utf8("/system/bin/sh"))
+    };
+    jobj *record = platform_record("android/system/StructPasswd",
+                                   "(Ljava/lang/String;IILjava/lang/String;Ljava/lang/String;)V", args);
+    *ret = L(record);
+    return record != NULL;
+}
+NAT(Linux_uname)
+{
+    (void)self; (void)a;
+    jvalue args[5] = {
+        L(dvm_new_string_utf8("Linux")), L(dvm_new_string_utf8("localhost")),
+        L(dvm_new_string_utf8("6.1")), L(dvm_new_string_utf8("#1")),
+        L(dvm_new_string_utf8("aarch64"))
+    };
+    jobj *record = platform_record("android/system/StructUtsname",
+                                   "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                                   args);
+    *ret = L(record);
+    return record != NULL;
+}
+
+/* System initializes these ICU properties even when libicu_jni is unavailable. */
+NAT(ICU_getIcuVersion) { (void)self; (void)a; *ret = L(dvm_new_string_utf8("74.2")); return true; }
+NAT(ICU_getUnicodeVersion) { (void)self; (void)a; *ret = L(dvm_new_string_utf8("15.1")); return true; }
+NAT(ICU_getCldrVersion) { (void)self; (void)a; *ret = L(dvm_new_string_utf8("44.0")); return true; }
+
 /* ================================================================== VMRuntime */
 
 NAT(VMR_properties)
@@ -965,7 +1018,8 @@ NAT(Class_getNameNative)
 {
     (void)a;
     char buf[512]; dotted(self->klass.jc->name, buf, sizeof(buf));
-    char *at = strchr(buf, '@'); if (at) *at = 0;              /* a class in a run-time loader's own namespace (name@n) */
+    char *at = strchr(buf, '@');
+    if (at) { char *semi = strchr(at, ';'); if (semi) memmove(at, semi, strlen(semi) + 1); else *at = 0; }
     *ret = L(dvm_new_string_utf8(buf));
     return true;
 }
@@ -976,7 +1030,7 @@ NAT(Class_classForName)
     if (!n) return npe("className");
     char jn[512]; snprintf(jn, sizeof(jn), "%s", n);
     for (char *p = jn; *p; p++) if (*p == '.') *p = '/';
-    tl_jclass *jc = dvm_class_named(jn);
+    tl_jclass *jc = dvm_class_for_loader(jn, a[2].l);
     if (!jc && (!strncmp(jn, "android/", 8) || !strncmp(jn, "java/", 5))) jc = tl_jni_find_declared(jn);
     if (!jc) return dvm_throw("java/lang/ClassNotFoundException", "%s", n);
     if (a[1].z && dvm_class_of(jc) && !dvm_ensure_init(dvm_class_of(jc))) return false;
@@ -1841,7 +1895,7 @@ NAT(VMCL_findLoaded)
     if (!n) { *ret = L(NULL); return true; }
     char jn[512]; snprintf(jn, sizeof(jn), "%s", n);
     for (char *p = jn; *p; p++) if (*p == '.') *p = '/';
-    tl_jclass *jc = dvm_class_named(jn);
+    tl_jclass *jc = dvm_class_for_loader(jn, a[0].l);
     *ret = L(jc ? jc->mirror : NULL);
     return true;
 }
@@ -1922,6 +1976,12 @@ static const entry k_natives[] = {
     { "java/lang/System", "setIn0", "(Ljava/io/InputStream;)V", System_setStream },
     { "java/lang/System", "setOut0", "(Ljava/io/PrintStream;)V", System_setStream },
     { "java/lang/System", "setErr0", "(Ljava/io/PrintStream;)V", System_setStream },
+    { "libcore/io/Linux", "nativeGetuid", "()I", Linux_nativeGetuid },
+    { "libcore/io/Linux", "getpwuid", "(I)Landroid/system/StructPasswd;", Linux_getpwuid },
+    { "libcore/io/Linux", "uname", "()Landroid/system/StructUtsname;", Linux_uname },
+    { "libcore/icu/ICU", "getIcuVersion", "()Ljava/lang/String;", ICU_getIcuVersion },
+    { "libcore/icu/ICU", "getUnicodeVersion", "()Ljava/lang/String;", ICU_getUnicodeVersion },
+    { "libcore/icu/ICU", "getCldrVersion", "()Ljava/lang/String;", ICU_getCldrVersion },
 
     { "dalvik/system/VMRuntime", "getRuntime", "()Ldalvik/system/VMRuntime;", VMR_getRuntime },
     { "dalvik/system/VMRuntime", "setHiddenApiExemptions", "([Ljava/lang/String;)V", Native_noop },

@@ -62,7 +62,7 @@ enum {
 #define MAX_DEPS 48
 
 struct tl_lib {
-    char name[96];                 /* as asked for */
+    char name[1024];               /* as asked for: a whole path (a Unity 6 game's are 160 bytes and more, under java-data/lib) */
     char soname[96];
     uint8_t *rx, *rw;              /* image: address of base_vaddr, in each view */
     uint64_t base_vaddr;
@@ -322,8 +322,9 @@ static bool fetch_from_apks(const char *name, uint8_t **out, size_t *len)
             }
             if (!owned) {
                 uint8_t *copy = malloc(n);
+                if (copy) memcpy(copy, data, n);
+                tl_zip_release(data, owned);
                 if (!copy) return false;
-                memcpy(copy, data, n);
                 data = copy;
             }
             *out = (uint8_t *)data;
@@ -599,6 +600,27 @@ void *tl_ld_sym(tl_lib *lib, const char *name)
     return NULL;
 }
 
+/* The app killed its process and goes on in a new activity (tl_ld_jni_restart): the libraries loaded until then belong to the dead
+ * process. A JNI method is looked for in the ones loaded since first -- DELTARUNE's chapters each bring their own runner library with
+ * the same Java_..._RunnerJNILib_* names, and the first one loaded answered for all of them. */
+static int g_jni_floor, g_jni_restarts;
+void tl_ld_jni_restart(void) { g_jni_floor = nlibs_acq(); __atomic_add_fetch(&g_jni_restarts, 1, __ATOMIC_RELEASE); }
+unsigned tl_ld_jni_epoch(void)
+{
+    int r = __atomic_load_n(&g_jni_restarts, __ATOMIC_ACQUIRE);
+    return r ? ((unsigned)r << 16) | (unsigned)(nlibs_acq() & 0xffff) : 0;
+}
+void *tl_ld_sym_jni(const char *name)
+{
+    int floor = g_jni_floor, n = nlibs_acq();
+    for (int i = floor; i < n; i++) {
+        if (G.libs[i]->arm32) { void *p = tl_a32_sym(G.libs[i], name); if (p) return p; continue; }
+        const elf_sym *s = lib_find(G.libs[i], name);
+        if (s) return sym_value(G.libs[i], s);
+    }
+    return floor ? tl_ld_sym(NULL, name) : NULL;
+}
+
 /* dlsym(handle) as bionic's: the library, then what it needs, breadth-first (ART finds a dependency's JNI_OnLoad this way:
  * Signal loads libringrtc, whose JNI_OnLoad is in the libringrtc_rffi it needs) */
 void *tl_ld_sym_deep(tl_lib *lib, const char *name, tl_lib **found_in)
@@ -697,6 +719,7 @@ bool tl_ld_covers(const void *addr, size_t bytes)
 }
 
 const char *tl_ld_lib_name(const tl_lib *lib) { return lib ? lib->name : NULL; }
+const char *tl_ld_lib_soname(const tl_lib *lib) { return lib && lib->soname[0] ? lib->soname : NULL; }
 
 const char *tl_ld_symbol_at(const void *addr, const char **lib_name, const void **sym_addr)
 {
@@ -2515,7 +2538,18 @@ static tl_lib *map_library(const char *name, uint8_t *file, size_t flen)
          * original is mapped read-only. Build and import must agree on which pages were copied (n_mixed in the manifest). */
         if (g_aot.on || g_aot_dir) {
             for (size_t p = 0; p < npages; p++) {
-                if (flags[p] & TL_PAGE_X) continue;
+                /* A merged R-X PT_LOAD may also contain .eh_frame, LSDA and read-only
+                 * data (MapKit). Those bytes must share the data copy's relocation
+                 * view. Only pages covered entirely by an executable section can
+                 * omit the copy; a boundary page can contain both code and metadata. */
+                bool all_code = false;
+                if (flags[p] & TL_PAGE_X) {
+                    uint64_t lo = base_vaddr + p * PAGE, hi = lo + PAGE;
+                    for (int r = 0; r < ncode; r++) {
+                        if (code[r].vaddr <= lo && code[r].size >= hi - code[r].vaddr) { all_code = true; break; }
+                    }
+                }
+                if (all_code) continue;
                 if (!mix[p]) { mix[p] = 1; n_mixed++; }
             }
         }

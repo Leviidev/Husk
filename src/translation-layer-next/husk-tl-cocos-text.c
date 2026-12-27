@@ -38,7 +38,7 @@ static CTFontRef font_from_apk(const char *path, float size)
         const uint8_t *data; size_t n; bool owned; char err[160];
         if (!tl_zip_data(z, e, (size_t)64 << 20, &data, &n, &owned, err, sizeof(err))) return NULL;
         CFDataRef cf = CFDataCreate(NULL, data, (CFIndex)n);      /* copies */
-        if (owned) free((void *)data);
+        tl_zip_release(data, owned);
         CGDataProviderRef prov = CGDataProviderCreateWithCFData(cf);
         CGFontRef cg = prov ? CGFontCreateWithDataProvider(prov) : NULL;
         CTFontRef f = cg ? CTFontCreateWithGraphicsFont(cg, size, NULL, NULL) : NULL;

@@ -207,7 +207,7 @@ for ex in "$SAPP"/PlugIns/*.appex; do [ -d "$ex" ] && sign "$ex"; done
 sign --entitlements "$ENT" "$SAPP"
 echo "==> entitlements in the signed app:"
 EMBEDDED_ENTS=$(codesign -d --entitlements - "$SAPP" 2>&1 || true)
-REQUIRED_PATTERN="get-task-allow|increased-memory|extended-virtual"
+REQUIRED_PATTERN="get-task-allow|increased-memory"
 [ "$TROLLSTORE" != true ] && REQUIRED_PATTERN+="|dynamic-codesigning"
 if ! grep -qE "$REQUIRED_PATTERN" <<< "$EMBEDDED_ENTS"; then
     echo "==> entitlements did not embed; refusing to package" >&2
