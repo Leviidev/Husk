@@ -9,9 +9,11 @@ permissions:
 
 jobs:
   ipa:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
+      - name: Newest installed Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && xcodebuild -version
       - uses: actions/checkout@v4
 
       - name: Tools
