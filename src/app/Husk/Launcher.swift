@@ -108,9 +108,9 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .all: return "All"
-        case .games: return "Games"
-        case .apps: return "Apps"
+        case .all: return String(localized: "All")
+        case .games: return String(localized: "Games")
+        case .apps: return String(localized: "Apps")
         }
     }
 }
@@ -122,9 +122,9 @@ enum LibraryIconSize: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .list: return "List"
-        case .large: return "Large Icons"
-        case .small: return "Small Icons"
+        case .list: return String(localized: "List")
+        case .large: return String(localized: "Large Icons")
+        case .small: return String(localized: "Small Icons")
         }
     }
     var symbol: String {
@@ -149,10 +149,10 @@ enum LibraryPill: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .all: return "All"
-        case .android: return "Android"
-        case .ps4: return "PS4"
-        case .apps: return "Apps"
+        case .all: return String(localized: "All")
+        case .android: return String(localized: "Android")
+        case .ps4: return String(localized: "PS4")
+        case .apps: return String(localized: "Apps")
         }
     }
     func includes(_ i: LibraryItem) -> Bool {
@@ -685,9 +685,7 @@ private struct WelcomeCard: View {
                 Text("Add your first game")
                     .font(.system(size: 26, weight: .heavy))
                     .foregroundStyle(Console.text)
-                Text("Pick an APK or a bundle (.xapk, .apkm, .apks), or share one to Husk from Files or Safari. Games run "
-                   + "straight on your iPhone. Other apps run inside Android. PS4 games are extracted folders put in "
-                   + "Husk's PS4 Games folder.")
+                Text("Pick an APK or a bundle (.xapk, .apkm, .apks), or share one to Husk from Files or Safari. Games run straight on your iPhone. Other apps run inside Android. PS4 games are extracted folders put in Husk's PS4 Games folder.")
                     .font(.subheadline)
                     .foregroundStyle(Console.textDim)
                     .fixedSize(horizontal: false, vertical: true)
@@ -883,7 +881,7 @@ struct LibraryScreen: View {
     }
 
     /// The secret way to the hidden apps: holding a shelf's title for a second, then Face ID.
-    private func heading(_ title: String, _ count: Int) -> some View {
+    private func heading(_ title: LocalizedStringKey, _ count: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title).font(.system(size: 21, weight: .bold)).foregroundStyle(Console.text)
             Text("\(count)").font(.system(size: 15, weight: .medium)).foregroundStyle(Console.textDim)
@@ -923,7 +921,7 @@ struct LibraryScreen: View {
     }
 
     @ViewBuilder
-    private func section(_ title: String, _ items: [LibraryItem], empty: String?) -> some View {
+    private func section(_ title: LocalizedStringKey, _ items: [LibraryItem], empty: LocalizedStringKey?) -> some View {
         if !items.isEmpty || empty != nil {
             VStack(alignment: .leading, spacing: 14) {
                 heading(title, items.count)

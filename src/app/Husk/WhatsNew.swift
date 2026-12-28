@@ -6,10 +6,17 @@ import SwiftUI
 /// What this version brought, shown once after updating to it (not on a first install: onboarding is the welcome then).
 enum WhatsNew {
     struct Item: Identifiable {
+        let id: String
         let symbol: String
         let title: String
         let detail: String
-        var id: String { title }
+
+        init(symbol: String, title: String, detail: String) {
+            self.symbol = symbol
+            id = title
+            self.title = Bundle.main.localizedString(forKey: title, value: title, table: nil)
+            self.detail = Bundle.main.localizedString(forKey: detail, value: detail, table: nil)
+        }
     }
 
     /// The version whose notes these are. A build of the same version shows nothing again.

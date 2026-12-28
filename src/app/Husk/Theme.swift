@@ -46,9 +46,9 @@ enum Theme {
 
         var title: String {
             switch self {
-            case .system: return "System"
-            case .light: return "Light"
-            case .dark: return "Dark"
+            case .system: return String(localized: "System")
+            case .light: return String(localized: "Light")
+            case .dark: return String(localized: "Dark")
             }
         }
 
@@ -219,7 +219,7 @@ struct Tag: View {
 
 /// A label and a value on one line, for anything worth reading off.
 struct DetailRow: View {
-    let label: String
+    let label: LocalizedStringKey
     let value: String
     var mono: Bool = true
 

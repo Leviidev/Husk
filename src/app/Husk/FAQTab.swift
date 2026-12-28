@@ -11,7 +11,7 @@ struct FAQTab: View {
         guard !q.isEmpty else { return FAQ.sections }
         return FAQ.sections.compactMap { s in
             let items = s.items.filter { $0.question.localizedCaseInsensitiveContains(q) || $0.answer.localizedCaseInsensitiveContains(q) }
-            return items.isEmpty ? nil : FAQ.Section(title: s.title, symbol: s.symbol, items: items)
+            return items.isEmpty ? nil : FAQ.Section(title: s.titleKey, symbol: s.symbol, items: items)
         }
     }
 
@@ -53,8 +53,32 @@ private struct FAQRow: View {
 }
 
 enum FAQ {
-    struct Item: Identifiable { let question: String; let answer: String; var id: String { question } }
-    struct Section: Identifiable { let title: String; let symbol: String; let items: [Item]; var id: String { title } }
+    struct Item: Identifiable {
+        let id: String
+        let question: String
+        let answer: String
+
+        init(question: String, answer: String) {
+            id = question
+            self.question = Bundle.main.localizedString(forKey: question, value: question, table: nil)
+            self.answer = Bundle.main.localizedString(forKey: answer, value: answer, table: nil)
+        }
+    }
+
+    struct Section: Identifiable {
+        let titleKey: String
+        let title: String
+        let symbol: String
+        let items: [Item]
+        var id: String { titleKey }
+
+        init(title: String, symbol: String, items: [Item]) {
+            titleKey = title
+            self.title = Bundle.main.localizedString(forKey: title, value: title, table: nil)
+            self.symbol = symbol
+            self.items = items
+        }
+    }
 
     static let sections: [Section] = [
         Section(title: "JIT", symbol: "bolt.fill", items: [
@@ -108,8 +132,8 @@ enum FAQ {
         ]),
         Section(title: "Apps and Games", symbol: "gamecontroller.fill", items: [
             Item(question: "How do I add a PS4 game?",
-                 answer: "Tap + and pick a fake package (.pkg), a folder of packages, or an extracted game folder (eboot.bin and sce_sys). "
-                       + "Husk installs it into PS4 Games in Files, and an update package goes beside the game it updates. "
+                 answer: "Tap + to choose a fake package (.pkg). For an extracted game folder (eboot.bin and sce_sys), drop it on the Import screen or put it in PS4 Games in Files. "
+                       + "Husk installs packages into PS4 Games in Files, and an update package goes beside the game it updates. "
                        + "Retail packages are locked to a PS4 and do not install. PS4 games need iOS 17.4 or later."),
             Item(question: "An app will not open",
                  answer: "Open its page in the Library. Husk says why it stopped:\n"

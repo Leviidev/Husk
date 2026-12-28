@@ -593,20 +593,17 @@ struct TLChecksView: View {
         } header: {
             Text("This iPhone")
         } footer: {
-            Text("Android's native code expects things of the processor and of memory "
-               + "that only the phone can answer -- above all, whether a library's code "
-               + "can run with its data writable right beside it. Enable JIT first, or "
-               + "the memory checks are skipped. The results go to the console too.")
+            Text("Android's native code expects things of the processor and of memory that only the phone can answer -- above all, whether a library's code can run with its data writable right beside it. Enable JIT first, or the memory checks are skipped. The results go to the console too.")
         }
     }
 
     private var progressSection: some View {
         Section {
-            DetailRow(label: "App reports", value: "working", mono: false)
-            DetailRow(label: "Device checks", value: "working", mono: false)
-            DetailRow(label: "Library loader", value: "working", mono: false)
+            DetailRow(label: "App reports", value: String(localized: "working"), mono: false)
+            DetailRow(label: "Device checks", value: String(localized: "working"), mono: false)
+            DetailRow(label: "Library loader", value: String(localized: "working"), mono: false)
             DetailRow(label: "Android runtime", value: "Unity, cocos2d-x, GameActivity, SDL3", mono: false)
-            DetailRow(label: "Opening apps", value: "Unity, cocos2d-x, Minecraft and SDL3 games", mono: false)
+            DetailRow(label: "Opening apps", value: String(localized: "Unity, cocos2d-x, Minecraft and SDL3 games"), mono: false)
         } header: {
             Text("Where it stands")
         } footer: {

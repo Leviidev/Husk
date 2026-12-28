@@ -168,11 +168,7 @@ struct KernariumPage: View {
                     controls
                 }
             } footer: {
-                Text("Android 17 on a real Linux kernel, separate from the translation layer and the Android emulator. It does not "
-                   + "need JIT, and the two do not fit together: with JIT on, Husk has to be closed and opened again to start Android 17, "
-                   + "and again to play a game that needs JIT. "
-                   + "The first start takes about a minute. To leave, power Android off, or close Husk. "
-                   + "Apps that ask Google to check the device will refuse to run.")
+                Text("Android 17 on a real Linux kernel, separate from the translation layer and the Android emulator. It does not need JIT, and the two do not fit together: with JIT on, Husk has to be closed and opened again to start Android 17, and again to play a game that needs JIT. The first start takes about a minute. To leave, power Android off, or close Husk. Apps that ask Google to check the device will refuse to run.")
             }
 
             if guest.state == .ready {
@@ -234,8 +230,7 @@ struct KernariumPage: View {
             if KernariumRun.needsRelaunch {
                 Text("Close Husk and open it again to start Android 17.").foregroundStyle(.secondary)
             } else if router.androidStarted {
-                Text("The Android emulator is running, and there is not enough memory for both. Close Husk and open it again to "
-                   + "start Android 17.").foregroundStyle(.secondary)
+                Text("The Android emulator is running, and there is not enough memory for both. Close Husk and open it again to start Android 17.").foregroundStyle(.secondary)
             } else {
                 Button { if KernariumRun.hasRoom { running = true } else { confirmQuit = true } } label: {
                     Label("Start Android 17", systemImage: "power")

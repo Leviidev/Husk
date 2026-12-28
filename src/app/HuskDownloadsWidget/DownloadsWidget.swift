@@ -100,7 +100,7 @@ private struct TimeLeft: View {
 
 @available(iOS 16.1, *)
 private func statePercent(_ s: HuskDownloadAttributes.ContentState) -> String {
-    if s.finished { return "Done" }
+    if s.finished { return String(localized: "Done") }
     guard s.total > 0 else { return "…" }
     return "\(Int(Double(s.received) / Double(s.total) * 100))%"
 }
@@ -108,12 +108,21 @@ private func statePercent(_ s: HuskDownloadAttributes.ContentState) -> String {
 @available(iOS 16.1, *)
 private func stateDetail(_ s: HuskDownloadAttributes.ContentState) -> String {
     let f = ByteCountFormatter()
-    if s.failed { return "Stopped. Open Husk to retry." }
-    if s.finished { return "\(f.string(fromByteCount: s.total)) downloaded" }
-    var text = "\(f.string(fromByteCount: s.received)) of \(f.string(fromByteCount: s.total))"
-    if s.speed > 1 { text += " · \(f.string(fromByteCount: Int64(s.speed)))/s" }
-    if s.filesTotal > 1 { text += " · \(s.filesDone)/\(s.filesTotal) files" }
-    return text
+    if s.failed { return String(localized: "Stopped. Open Husk to retry.") }
+    let total = f.string(fromByteCount: s.total)
+    if s.finished { return String(localized: "\(total) downloaded") }
+    let received = f.string(fromByteCount: s.received)
+    if s.speed > 1 {
+        let speed = f.string(fromByteCount: Int64(s.speed))
+        if s.filesTotal > 1 {
+            return String(localized: "\(received) of \(total) · \(speed)/s · \(s.filesDone)/\(s.filesTotal) files")
+        }
+        return String(localized: "\(received) of \(total) · \(speed)/s")
+    }
+    if s.filesTotal > 1 {
+        return String(localized: "\(received) of \(total) · \(s.filesDone)/\(s.filesTotal) files")
+    }
+    return String(localized: "\(received) of \(total)")
 }
 
 @available(iOS 16.1, *)

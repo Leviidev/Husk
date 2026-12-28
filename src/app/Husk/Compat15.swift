@@ -31,13 +31,13 @@ struct LabeledContent<Label: View, Content: View>: View {
 }
 
 extension LabeledContent where Label == Text, Content == Text {
-    init<Title: StringProtocol, Value: StringProtocol>(_ title: Title, value: Value) {
-        self.init(content: { Text(value) }, label: { Text(title) })
+    init<Value: StringProtocol>(_ title: LocalizedStringKey, value: Value) {
+        self.init(content: { Text(verbatim: String(value)) }, label: { Text(title) })
     }
 }
 
 extension LabeledContent where Label == Text {
-    init<Title: StringProtocol>(_ title: Title, @ViewBuilder content: () -> Content) {
+    init(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
         self.init(content: content, label: { Text(title) })
     }
 }

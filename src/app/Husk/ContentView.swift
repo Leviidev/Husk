@@ -253,7 +253,11 @@ struct ContentView: View {
             Button("Not Now", role: .cancel) { showcase.asked() }
         } message: {
             let n = showcase.updates.count
-            Text("Metadata for \(n) of your app\(n == 1 ? "" : "s") has been updated. Would you like to download the updates?")
+            if n == 1 {
+                Text("Metadata for one of your apps has been updated. Would you like to download the update?")
+            } else {
+                Text("Metadata for \(n) of your apps has been updated. Would you like to download the updates?")
+            }
         }
         // An APK shared to Husk: where does it go? While a screen opened from an icon
         // is up, that screen asks: this one's view is behind it.
@@ -969,8 +973,7 @@ struct ControlsSheet: View {
                     row("computermouse", "Mouse", on: false, available: false)
                 }
 
-                Text("Touch always works. A gamepad and a pointer are not wired "
-                   + "through to Android yet.")
+                Text("Touch always works. A gamepad and a pointer are not wired through to Android yet.")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.textDim)
                     .multilineTextAlignment(.center)

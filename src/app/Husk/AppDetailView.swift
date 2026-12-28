@@ -162,8 +162,7 @@ struct AppDetailView: View {
             }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Its data goes with it. Save Android afterwards or the change is "
-               + "lost on the next launch.")
+            Text("Its data goes with it. Save Android afterwards or the change is lost on the next launch.")
         }
     }
 

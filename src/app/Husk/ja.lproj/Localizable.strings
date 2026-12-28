@@ -435,3 +435,12 @@
 "Email" = "メール";
 "Privacy policy" = "プライバシーポリシー";
 "View on Google Play" = "Google Play で表示";
+
+"Metadata for one of your apps has been updated. Would you like to download the update?" = "1個のアプリのメタデータが更新されました。アップデートをダウンロードしますか？";
+"Metadata for %lld of your apps has been updated. Would you like to download the updates?" = "%lld個のアプリのメタデータが更新されました。アップデートをダウンロードしますか？";
+"%lld downloads" = "%lld件のダウンロード";
+"Sent with it: %@, iOS %@, Husk build %@, %@. It shows on itslevii.dev for everyone." = "送信される情報: %1$@、iOS %2$@、Huskビルド %3$@、%4$@。itslevii.dev 上で全員に公開されます。";
+"JIT from %@" = "JIT (%@)";
+"Play without JIT" = "JITなしでプレイ";
+"Tap + to select an Android APK, bundle (.xapk, .apkm, .apks), or PS4 package (.pkg). For an extracted PS4 game, drop its folder on the Import screen or put it in Husk’s PS4 Games folder. You can also share files to Husk from Files or Safari." = "「+」をタップして、Android APK、分割 APK（.xapk、.apkm、.apks）、または PS4 パッケージ（.pkg）を選びます。展開済みの PS4 ゲームは、フォルダを「インポート」画面にドロップするか、Husk の PS4 Games フォルダに入れてください。「ファイル」や Safari から Husk にファイルを共有することもできます。";
+"Tap + to choose a fake package (.pkg). For an extracted game folder (eboot.bin and sce_sys), drop it on the Import screen or put it in PS4 Games in Files. Husk installs packages into PS4 Games in Files, and an update package goes beside the game it updates. Retail packages are locked to a PS4 and do not install. PS4 games need iOS 17.4 or later." = "「+」をタップして FPKG（.pkg）を選びます。展開済みのゲームは、フォルダ（eboot.bin と sce_sys を含む）を「インポート」画面にドロップするか、「ファイル」の PS4 Games に入れます。Husk はパッケージを PS4 Games にインストールし、アップデートは対象のゲームの隣に置きます。市販のパッケージは PS4 本体に紐付けられているためインストールできません。PS4 ゲームには iOS 17.4 以降が必要です。";

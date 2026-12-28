@@ -116,7 +116,7 @@ final class Downloads: ObservableObject {
         problem = nil
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard var url = URL(string: text.contains("://") ? text : "http://" + text), url.scheme?.hasPrefix("http") == true else {
-            problem = "That is not a web address."
+            problem = String(localized: "That is not a web address.")
             return
         }
         HuskLog.log("downloads", "adding \(url.absoluteString)")
@@ -127,7 +127,7 @@ final class Downloads: ObservableObject {
                 let path = f.path.split(separator: "/").map { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? String($0) }.joined(separator: "/")
                 return File(path: f.path, url: URL(string: "f/" + path, relativeTo: url)!.absoluteString, size: f.size)
             }
-            guard !files.isEmpty else { problem = "That folder is empty."; return }
+            guard !files.isEmpty else { problem = String(localized: "That folder is empty."); return }
             start(Job(title: manifest.name.isEmpty ? (url.host ?? "Folder") : manifest.name, source: url.absoluteString, kind: .folder, files: files))
             return
         }
@@ -158,7 +158,7 @@ final class Downloads: ObservableObject {
         var job = new
         let need = job.files.filter { !$0.done }.reduce(Int64(0)) { $0 + max(0, $1.size - Self.onDisk(job.kind, $1.path)) }
         if let free = Self.freeSpace(), need > free {
-            problem = "This needs \(Self.bytes(need)) more and the device has \(Self.bytes(free)) free."
+            problem = String(localized: "This needs \(Self.bytes(need)) more and the device has \(Self.bytes(free)) free.")
             return
         }
         Self.settle(&job)
@@ -715,7 +715,7 @@ private enum Live {
         guard !active.isEmpty else {
             if let a = activity {
                 let last = jobs.first
-                let state = HuskDownloadAttributes.ContentState(title: last?.title ?? "Downloads", received: last?.received ?? 0, total: last?.total ?? 0,
+                let state = HuskDownloadAttributes.ContentState(title: last?.title ?? String(localized: "Downloads"), received: last?.received ?? 0, total: last?.total ?? 0,
                                                                 finishBy: nil, started: started, finished: !(last?.failed ?? false), failed: last?.failed ?? false)
                 Task { await a.end(using: state, dismissalPolicy: .after(Date().addingTimeInterval(60 * 10))) }
                 activity = nil
@@ -724,7 +724,7 @@ private enum Live {
         }
         let received = active.reduce(0) { $0 + $1.received }, total = active.reduce(0) { $0 + $1.total }
         let finishBy = speed > 1 && total > received ? Date().addingTimeInterval(Double(total - received) / speed) : nil
-        let title = active.count == 1 ? active[0].title : "\(active.count) downloads"
+        let title = active.count == 1 ? active[0].title : String(localized: "\(active.count) downloads")
         var state = HuskDownloadAttributes.ContentState(title: title, received: received, total: total, finishBy: finishBy, started: started,
                                                         finished: false, failed: active.contains { $0.failed })
         state.speed = speed
@@ -787,7 +787,8 @@ enum ContinuedDownload {
             registered = pattern
         }
         let id = "\(bundle).downloads.\(UUID().uuidString.prefix(8))"
-        let request = BGContinuedProcessingTaskRequest(identifier: id, title: "Downloading \(title)", subtitle: "Starting…")
+        let request = BGContinuedProcessingTaskRequest(identifier: id, title: String(localized: "Downloading \(title)"),
+                                                       subtitle: String(localized: "Starting…"))
         request.strategy = .fail
         do {
             try BGTaskScheduler.shared.submit(request)
@@ -821,7 +822,7 @@ enum ContinuedDownload {
         if active.isEmpty {
             let failed = jobs.contains { $0.failed }
             t.progress.completedUnitCount = t.progress.totalUnitCount
-            t.updateTitle(failed ? "Download stopped" : "Download finished", subtitle: failed ? "Open Husk to retry" : (jobs.first?.title ?? ""))
+            t.updateTitle(failed ? String(localized: "Download stopped") : String(localized: "Download finished"), subtitle: failed ? String(localized: "Open Husk to retry") : (jobs.first?.title ?? ""))
             t.setTaskCompleted(success: !failed)
             task = nil
             HuskLog.log("downloads", "background task completed")
@@ -833,16 +834,10 @@ enum ContinuedDownload {
         t.progress.completedUnitCount = min(t.progress.totalUnitCount, received / 1_000_000)
         if Date().timeIntervalSince(lastSubtitle) > 2 {
             lastSubtitle = Date()
-            var sub = "\(Downloads.bytes(received)) of \(Downloads.bytes(total))"
-            if speed > 1 { sub += " · \(Downloads.bytes(Int64(speed)))/s" }
             let files = active.reduce(0) { $0 + $1.files.count }
-            if files > 1 { sub += " · \(active.reduce(0) { $0 + $1.filesDone })/\(files) files" }
-            if speed > 1, total > received {
-                let left = Double(total - received) / speed
-                let f = DateComponentsFormatter(); f.allowedUnits = left > 3600 ? [.hour, .minute] : [.minute, .second]; f.unitsStyle = .abbreviated
-                if let tl = f.string(from: left) { sub += " · \(tl) left" }
-            }
-            t.updateTitle(active.count == 1 ? "Downloading \(active[0].title)" : "Downloading \(active.count) items", subtitle: sub)
+            let done = active.reduce(0) { $0 + $1.filesDone }
+            let sub = DownloadStatusText.progress(received: received, total: total, filesDone: done, filesTotal: files, speed: speed, speedFirst: true)
+            t.updateTitle(active.count == 1 ? String(localized: "Downloading \(active[0].title)") : String(localized: "Downloading \(active.count) items"), subtitle: sub)
         }
         return true
     }
@@ -917,5 +912,35 @@ final class DownloadKeepAlive {
         engine = nil
         running = false
         HuskLog.log("downloads", "keep-alive off")
+    }
+}
+
+/// Presentation only: titles and underlying download errors are not rewritten.
+@MainActor
+enum DownloadStatusText {
+    static func progress(received: Int64, total: Int64, filesDone: Int, filesTotal: Int, speed: Double, speedFirst: Bool) -> String {
+        let receivedText = Downloads.bytes(received), totalText = Downloads.bytes(total)
+        let fileCount = filesTotal > 1
+        let summary: String
+        if speed > 1 {
+            let rate = Downloads.bytes(Int64(speed))
+            switch (fileCount, speedFirst) {
+            case (true, true): summary = String(localized: "\(receivedText) of \(totalText) · \(rate)/s · \(filesDone)/\(filesTotal) files")
+            case (true, false): summary = String(localized: "\(receivedText) of \(totalText) · \(filesDone)/\(filesTotal) files · \(rate)/s")
+            case (false, _): summary = String(localized: "\(receivedText) of \(totalText) · \(rate)/s")
+            }
+            let left = Double(total - received) / speed
+            if speedFirst ? total > received : (left.isFinite && left > 0) {
+                let f = DateComponentsFormatter()
+                f.allowedUnits = left > 3600 ? [.hour, .minute] : [.minute, .second]
+                f.unitsStyle = .abbreviated
+                if let time = f.string(from: left) { return String(localized: "\(summary) · \(time) left") }
+            }
+        } else if fileCount {
+            summary = String(localized: "\(receivedText) of \(totalText) · \(filesDone)/\(filesTotal) files")
+        } else {
+            summary = String(localized: "\(receivedText) of \(totalText)")
+        }
+        return summary
     }
 }

@@ -19,3 +19,6 @@
 /* Privacy - Local Network Usage Description */
 "NSLocalNetworkUsageDescription" = "Husk 使用本地网络与这台 iPhone 配对以开启 JIT，无需电脑。";
 
+"NSFaceIDUsageDescription" = "Husk 使用面容 ID 来显示你隐藏的应用。";
+"PS4 Package" = "PS4 安装包";
+

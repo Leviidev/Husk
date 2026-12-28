@@ -225,16 +225,16 @@ struct GamePage: View {
     private var gameFacts: [(symbol: String, text: String)] {
         var f: [(symbol: String, text: String)] = [("cpu", app.report?.runnerName ?? "Translation Layer")]
         let t = Playtime.seconds(LibraryItem.game(app).id)
-        f.append(("gamecontroller", t > 0 ? Playtime.text(t) + " played" : "Not played yet"))
+        f.append(("gamecontroller", t > 0 ? String(localized: "\(Playtime.text(t)) played") : String(localized: "Not played yet")))
         if let d = app.lastPlayed {
             let r = RelativeDateTimeFormatter(); r.unitsStyle = .short
-            f.append(("clock", "Last played\n" + r.localizedString(for: d, relativeTo: Date())))
+            f.append(("clock", String(localized: "Last played\n\(r.localizedString(for: d, relativeTo: Date()))")))
         }
         return f
     }
 
     /// When it was last played is in the facts already: only a warning here.
-    private var subtitle: String { runs ? "" : "May not run on this iPhone" }
+    private var subtitle: String { runs ? "" : String(localized: "May not run on this iPhone") }
 
     var body: some View {
         HuskPageList {
@@ -243,9 +243,7 @@ struct GamePage: View {
                     .heroRow()
             } footer: {
                 if isGeodeLauncher {
-                    Text("This is Geode's Android launcher. On Husk, Geode runs inside Geometry Dash instead: turn it on here "
-                       + "(or in Geometry Dash's settings, under Mods), then start Geometry Dash and use Geode's button on its "
-                       + "main menu to get mods. This APK supplies a library Geode needs, so keep it.")
+                    Text("This is Geode's Android launcher. On Husk, Geode runs inside Geometry Dash instead: turn it on here (or in Geometry Dash's settings, under Mods), then start Geometry Dash and use Geode's button on its main menu to get mods. This APK supplies a library Geode needs, so keep it.")
                 } else if !runs {
                     Text("This APK has no ARM code Husk can run, so it will probably not start.")
                 }
@@ -500,10 +498,10 @@ struct PS4GamePage: View {
     private var facts: [(symbol: String, text: String)] {
         var f: [(symbol: String, text: String)] = [("cpu", "PS4 layer" + (game.version.map { "\nv\($0)" } ?? ""))]
         let t = Playtime.seconds(item.id)
-        f.append(("gamecontroller", t > 0 ? Playtime.text(t) + " played" : "Not played yet"))
+        f.append(("gamecontroller", t > 0 ? String(localized: "\(Playtime.text(t)) played") : String(localized: "Not played yet")))
         if let d = game.lastPlayed {
             let r = RelativeDateTimeFormatter(); r.unitsStyle = .short
-            f.append(("clock", "Last played\n" + r.localizedString(for: d, relativeTo: Date())))
+            f.append(("clock", String(localized: "Last played\n\(r.localizedString(for: d, relativeTo: Date()))")))
         }
         return f
     }
