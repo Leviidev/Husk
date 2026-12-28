@@ -10,3 +10,6 @@ cc -std=gnu11 -O2 -Wall -Wextra -Werror -fno-builtin -I"$SRC" -o "$OUT/bionic_mi
 cc -std=gnu11 -O2 -Wall -Wextra -Werror -I"$SRC" -o "$OUT/bionic_sync_test" \
     "$HERE/bionic_sync_test.c" "$SRC/husk-tl-bionic-sync.c" -lpthread
 "$OUT/bionic_sync_test"
+cc -std=gnu11 -O2 -Wall -Wextra -Werror -I"$SRC" -o "$OUT/bionic_c11_test" \
+    "$HERE/bionic_c11_test.c" "$SRC/husk-tl-bionic-c11.c" -lpthread
+"$OUT/bionic_c11_test"
