@@ -997,7 +997,8 @@ void *tl_bionic_find(const char *name)
     if (!strncmp(name, "egl", 3)) return tl_egl_resolve(name);
     /* Vulkan is MoltenVK's, the same way. */
     if (name[0] == 'v' && name[1] == 'k' && name[2] >= 'A' && name[2] <= 'Z') return tl_vk_resolve(name);
-    return NULL;
+    const char *same = tl_bionic_alias(name);
+    return same ? tl_bionic_find(same) : NULL;
 }
 
 bool tl_bionic_is_system_lib(const char *soname)

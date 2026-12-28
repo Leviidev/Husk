@@ -11,6 +11,7 @@ static void *find(const char *n)
 }
 
 static int failures;
+static int by(const void *a, const void *b, void *d) { return (*(const int *)a - *(const int *)b) * *(int *)d; }
 #define CHECK(c) do { int ok_ = (c); printf("%s %s\n", ok_ ? "ok  " : "FAIL", #c); failures += !ok_; } while (0)
 
 int main(void)
@@ -30,6 +31,15 @@ int main(void)
     CHECK(fin(1.0) == 1 && fin(1.0 / 0.0) == 0 && fin(0.0 / 0.0) == 0);
     double (*ri)(double) = (double (*)(double))find("rint");
     CHECK(ri(2.5) == 2.0);
+    CHECK(!strcmp(tl_bionic_alias("open64"), "open") && !strcmp(tl_bionic_alias("strtol_l"), "strtol"));
+    CHECK(tl_bionic_alias("open") == NULL);
+    int v[] = { 3, 1, 2 }, dir = -1;
+    void (*qs)(void *, size_t, size_t, int (*)(const void *, const void *, void *), void *);
+    *(void **)&qs = find("qsort_r");
+    qs(v, 3, sizeof(int), by, &dir);
+    CHECK(v[0] == 3 && v[1] == 2 && v[2] == 1);
+    void *(*ra)(void *, size_t, size_t) = (void *(*)(void *, size_t, size_t))find("reallocarray");
+    CHECK(ra(NULL, (size_t)-1, 2) == NULL);
     printf("%s\n", failures ? "FAILED" : "all passed");
     return failures != 0;
 }

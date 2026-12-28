@@ -10,6 +10,7 @@
 
 #include <complex.h>
 #include <ctype.h>
+#include <errno.h>
 #include <inttypes.h>
 #include <math.h>
 #include <search.h>
@@ -28,7 +29,44 @@ static char *b_strchrnul(const char *s, int c)
 static int b_finite(double x) { return isfinite(x) != 0; }
 static int b_finitef(float x) { return isfinite(x) != 0; }
 
+/* bionic's comparator takes the extra argument last, Darwin's takes it first */
+typedef struct { int (*cmp)(const void *, const void *, void *); void *arg; } sorter;
+static int sort_thunk(const void *a, const void *b, void *p) { sorter *s = p; return s->cmp(a, b, s->arg); }
+static void b_qsort_r(void *base, size_t n, size_t size, int (*cmp)(const void *, const void *, void *), void *arg)
+{
+    sorter s = { cmp, arg };
+#ifdef __APPLE__
+    sorter *p = &s;
+    qsort_b(base, n, size, ^(const void *a, const void *b) { return sort_thunk(a, b, p); });
+#else
+    qsort_r(base, n, size, sort_thunk, &s);
+#endif
+}
+
+static void *b_reallocarray(void *p, size_t n, size_t size)
+{
+    size_t total;
+    if (__builtin_mul_overflow(n, size, &total)) { errno = ENOMEM; return NULL; }
+    return realloc(p, total);
+}
+static wchar_t *b_wmempcpy(wchar_t *d, const wchar_t *s, size_t n) { return wmemcpy(d, s, n) + n; }
+static int b_get_nprocs(void) { return (int)sysconf(_SC_NPROCESSORS_ONLN); }
+static int b_get_nprocs_conf(void) { return (int)sysconf(_SC_NPROCESSORS_CONF); }
+
+/* pthread_rwlockattr_t is a long; husk's rwlocks take no attribute, so the values are only remembered */
+static int b_rwattr_init(long *a) { *a = 0; return 0; }
+static int b_rwattr_destroy(long *a) { (void)a; return 0; }
+static int b_rwattr_setpshared(long *a, int v) { if (v != 0 && v != 1) return EINVAL; *a = (*a & ~1L) | v; return 0; }
+static int b_rwattr_getpshared(const long *a, int *v) { *v = (int)(*a & 1); return 0; }
+static int b_rwattr_setkind(long *a, int v) { if (v != 0 && v != 1) return EINVAL; *a = (*a & ~2L) | (v << 1); return 0; }
+static int b_rwattr_getkind(const long *a, int *v) { *v = (int)((*a >> 1) & 1); return 0; }
+
 const tl_bionic_entry tl_tab_misc[] = {
+    TL_WRAP("qsort_r", b_qsort_r), TL_WRAP("reallocarray", b_reallocarray), TL_WRAP("wmempcpy", b_wmempcpy),
+    TL_WRAP("get_nprocs", b_get_nprocs), TL_WRAP("get_nprocs_conf", b_get_nprocs_conf),
+    TL_WRAP("pthread_rwlockattr_init", b_rwattr_init), TL_WRAP("pthread_rwlockattr_destroy", b_rwattr_destroy),
+    TL_WRAP("pthread_rwlockattr_setpshared", b_rwattr_setpshared), TL_WRAP("pthread_rwlockattr_getpshared", b_rwattr_getpshared),
+    TL_WRAP("pthread_rwlockattr_setkind_np", b_rwattr_setkind), TL_WRAP("pthread_rwlockattr_getkind_np", b_rwattr_getkind),
     /* ctype.h, stdlib.h, inttypes.h */
     TL_DIRECT(isascii), TL_DIRECT(isdigit), TL_DIRECT(toascii),
     TL_DIRECT(ffs), TL_DIRECT(ffsl), TL_DIRECT(ffsll), TL_DIRECT(labs), TL_DIRECT(llabs),
