@@ -99,7 +99,7 @@ final class IncomingFiles: ObservableObject {
             return
         }
         let progress = PackageProgress { [weak self] text in self?.preparing = text }
-        preparing = "Installing \(files[0].lastPathComponent)…"
+        preparing = String(localized: "Installing \(files[0].lastPathComponent)…")
         Task.detached(priority: .userInitiated) {
             let fm = FileManager.default
             try? fm.createDirectory(at: PS4Store.root, withIntermediateDirectories: true)
@@ -108,7 +108,7 @@ final class IncomingFiles: ObservableObject {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 let name = url.deletingPathExtension().lastPathComponent
-                progress.begin(files.count == 1 ? "Installing \(name)" : "Installing \(name) (\(i + 1) of \(files.count))")
+                progress.begin(files.count == 1 ? String(localized: "Installing \(name)") : String(localized: "Installing \(name) (\(i + 1) of \(files.count))"))
                 // Unpacked, a game takes at least its package's size.
                 let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
                 if let free = try? PS4Store.root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
@@ -165,7 +165,7 @@ final class IncomingFiles: ObservableObject {
 
     /// Copies PS4 game folders into Documents/PS4 Games (off the main thread: they are gigabytes) and shows them in the library.
     private func importPS4(_ folders: [URL]) {
-        preparing = folders.count == 1 ? "Importing \(folders[0].lastPathComponent)…" : "Importing \(folders.count) PS4 games…"
+        preparing = folders.count == 1 ? String(localized: "Importing \(folders[0].lastPathComponent)…") : String(localized: "Importing \(folders.count) PS4 games…")
         Task.detached(priority: .userInitiated) {
             let fm = FileManager.default
             try? fm.createDirectory(at: PS4Store.root, withIntermediateDirectories: true)
@@ -194,7 +194,7 @@ final class IncomingFiles: ObservableObject {
 
     /// Copy files to Husk's own folder, off the main thread -- a game can be gigabytes -- then hand back the copies.
     private func take(_ urls: [URL], then: @escaping @MainActor ([URL]) -> Void) {
-        preparing = urls.count == 1 ? "Preparing \(urls[0].lastPathComponent)…" : "Preparing \(urls.count) files…"
+        preparing = urls.count == 1 ? String(localized: "Preparing \(urls[0].lastPathComponent)…") : String(localized: "Preparing \(urls.count) files…")
         Task.detached(priority: .userInitiated) {
             var copies: [URL] = []
             for url in urls {
@@ -286,7 +286,7 @@ struct IncomingChooser: View {
 
     private var title: String {
         guard let first = incoming.waiting.first else { return "" }
-        return incoming.waiting.count == 1 ? first.lastPathComponent : "\(incoming.waiting.count) files"
+        return incoming.waiting.count == 1 ? first.lastPathComponent : String(localized: "\(incoming.waiting.count) files")
     }
 
     var body: some View {
@@ -312,13 +312,13 @@ struct IncomingChooser: View {
         .padding(22)
     }
 
-    private var androidDetail: String {
+    private var androidDetail: LocalizedStringKey {
         if host.isReady { return "Installs it into Android, where any app can run." }
         if guest.state == .ready { return "Installs it into Android the next time Android starts." }
         return "Installs it into Android once Android is downloaded and started."
     }
 
-    private func choice(icon: String, title: String, detail: String, action: @escaping () -> Void) -> some View {
+    private func choice(icon: String, title: LocalizedStringKey, detail: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: icon)

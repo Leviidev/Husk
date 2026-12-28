@@ -452,8 +452,17 @@ final class JITCoordinator: ObservableObject {
         switch ns.code {
         case 1: return Bundle.main.localizedString(forKey: raw, value: raw, table: nil)
         case 2:
-            let title = String(localized: "Husk’s JIT helper could not be found. Reinstall Husk.")
-            return title == "Husk’s JIT helper could not be found. Reinstall Husk." ? raw : title + "\n" + raw
+            let prefix = "Husk's JIT helper ("
+            let suffix = " Reinstall Husk."
+            if raw.hasPrefix(prefix), raw.hasSuffix(suffix) {
+                let fields = raw.dropFirst(prefix.count).dropLast(suffix.count)
+                if let separator = fields.range(of: ") could not be found: ") {
+                    let identifier = String(fields[..<separator.lowerBound])
+                    let reason = String(fields[separator.upperBound...])
+                    return String(localized: "Husk's JIT helper (\(identifier)) could not be found: \(reason) Reinstall Husk.")
+                }
+            }
+            return Bundle.main.localizedString(forKey: raw, value: raw, table: nil)
         case 3: return Bundle.main.localizedString(forKey: "iOS did not provide the extension API Husk's JIT helper needs.", value: raw, table: nil)
         case 4: return Bundle.main.localizedString(forKey: "The request for Husk's JIT helper could not be encoded.", value: raw, table: nil)
         case 6: return Bundle.main.localizedString(forKey: "Husk's JIT helper stopped unexpectedly. Try again.", value: raw, table: nil)

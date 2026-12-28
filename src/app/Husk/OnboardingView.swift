@@ -421,7 +421,7 @@ struct OnboardingView: View {
                     }
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Theme.accent)
-                    if let why = certificate.lastError {
+                    if let why = certificate.displayError {
                         Text(why).font(.caption).foregroundStyle(.orange)
                     }
                 }

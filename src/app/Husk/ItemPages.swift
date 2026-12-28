@@ -83,7 +83,7 @@ private struct PageChip: View {
 
 /// The page's main button.
 private struct BigButton: View {
-    let title: String
+    let title: LocalizedStringKey
     let systemImage: String
     var prominent = true
     let action: () -> Void
@@ -461,7 +461,7 @@ struct GamePage: View {
             BigButton(title: "Close Husk to Play", systemImage: "xmark.circle", prominent: false) { confirmQuit = true }
         } else if !Launcher.jitOn && !JITLess.enabled {
             if jit.busy {
-                HStack(spacing: 10) { ProgressView(); Text(jit.status ?? "Turning on JIT…").foregroundStyle(.secondary) }
+                HStack(spacing: 10) { ProgressView(); Text(jit.status ?? String(localized: "Turning on JIT…")).foregroundStyle(.secondary) }
                     .frame(maxWidth: .infinity).frame(height: 50)
             } else {
                 BigButton(title: "Turn On JIT to Play", systemImage: "bolt.fill", action: turnOnJIT)
@@ -556,7 +556,7 @@ struct PS4GamePage: View {
             BigButton(title: "Close Husk to Play", systemImage: "xmark.circle", prominent: false) { confirmQuit = true }
         } else if !Launcher.jitOn {
             if jit.busy {
-                HStack(spacing: 10) { ProgressView(); Text(jit.status ?? "Turning on JIT…").foregroundStyle(.secondary) }
+                HStack(spacing: 10) { ProgressView(); Text(jit.status ?? String(localized: "Turning on JIT…")).foregroundStyle(.secondary) }
                     .frame(maxWidth: .infinity).frame(height: 50)
             } else {
                 BigButton(title: "Turn On JIT to Play", systemImage: "bolt.fill", action: turnOnJIT)
@@ -715,7 +715,7 @@ struct AndroidSystemPage: View {
                 Section {
                     Button { router.openFiles(at: FilesTab.root) } label: { Label("Files", systemImage: "folder") }
                     Button { runner.saveState(reason: "asked from the Android page") } label: {
-                        Label(runner.isSavingState ? "Saving…" : "Save Android Now", systemImage: "externaldrive.badge.checkmark")
+                        Label(runner.isSavingState ? String(localized: "Saving…") : String(localized: "Save Android Now"), systemImage: "externaldrive.badge.checkmark")
                     }
                     .disabled(runner.isSavingState)
                 } footer: {
@@ -739,16 +739,16 @@ struct AndroidSystemPage: View {
 
     private var status: String {
         if running {
-            if host.isReady { return "Running" }
-            return runner.setupMessage ?? (runner.bootProgress > 0 ? "Starting · \(runner.bootProgress)%" : "Starting…")
+            if host.isReady { return String(localized: "Running") }
+            return runner.setupMessage ?? (runner.bootProgress > 0 ? String(localized: "Starting · \(runner.bootProgress)%") : String(localized: "Starting…"))
         }
         switch guest.state {
-        case .missing: return "Not downloaded yet"
+        case .missing: return String(localized: "Not downloaded yet")
         case .downloading(_, let received, let total):
-            return "Downloading · \(bytes(received)) of \(total > 0 ? bytes(total) : "…")"
-        case .installing: return "Installing…"
-        case .failed: return "Something went wrong"
-        case .ready: return Launcher.jitOn ? "Ready to start" : "Needs JIT to start"
+            return String(localized: "Downloading · \(bytes(received)) of \(total > 0 ? bytes(total) : "…")")
+        case .installing: return String(localized: "Installing…")
+        case .failed: return String(localized: "Something went wrong")
+        case .ready: return Launcher.jitOn ? String(localized: "Ready to start") : String(localized: "Needs JIT to start")
         }
     }
 
@@ -764,7 +764,7 @@ struct AndroidSystemPage: View {
         // a toast has gone by the time anyone weighs pressing it again.
         if let failure = host.startFailure { return failure }
         switch guest.state {
-        case .missing: return "Husk's Android runtime is about 760 MB. Android itself follows once it is installed."
+        case .missing: return String(localized: "Husk's Android runtime is about 760 MB. Android itself follows once it is installed.")
         case .failed(let message): return message
         default: return nil
         }
@@ -794,7 +794,7 @@ struct AndroidSystemPage: View {
                 BigButton(title: "Try Again", systemImage: "arrow.clockwise") { JITBootstrap.prewarm(); guest.download() }
             case .ready:
                 if jit.busy {
-                    HStack(spacing: 10) { ProgressView(); Text(jit.status ?? "Turning on JIT…").foregroundStyle(.secondary) }
+                    HStack(spacing: 10) { ProgressView(); Text(jit.status ?? String(localized: "Turning on JIT…")).foregroundStyle(.secondary) }
                         .frame(maxWidth: .infinity).frame(height: 50)
                 } else {
                     BigButton(title: Launcher.jitOn ? "Start Android" : "Turn On JIT", systemImage: Launcher.jitOn ? "power" : "bolt.fill") {

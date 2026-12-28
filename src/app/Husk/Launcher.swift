@@ -641,12 +641,15 @@ private struct DownloadsNotice: View {
         if !running.isEmpty {
             let total = running.reduce(Int64(0)) { $0 + $1.total }
             let got = running.reduce(Int64(0)) { $0 + $1.received }
-            let pct = total > 0 ? " · \(Int(Double(got) / Double(total) * 100))%" : ""
-            return "\(running.count) downloading\(pct)"
+            if total > 0 {
+                let pct = Int(Double(got) / Double(total) * 100)
+                return String(localized: "\(running.count) downloading · \(pct)%")
+            }
+            return String(localized: "\(running.count) downloading")
         }
-        if downloads.jobs.contains(where: \.failed) { return "A download failed" }
-        if let release = updates.available { return "Husk \(release.version) is out" }
-        if guest.update.isSomething { return "Android update ready" }
+        if downloads.jobs.contains(where: \.failed) { return String(localized: "A download failed") }
+        if let release = updates.available { return String(localized: "Husk \(release.version) is out") }
+        if guest.update.isSomething { return String(localized: "Android update ready") }
         return nil
     }
 
@@ -1136,11 +1139,14 @@ private struct RemoveItemDialog: ViewModifier {
             }
     }
 
-    private var removeVerb: String { if case .app = item { return "Uninstall" }; return "Remove" }
-    private var removeTitle: String { "\(removeVerb) \(item.title)?" }
+    private var removeVerb: LocalizedStringKey { if case .app = item { return "Uninstall" }; return "Remove" }
+    private var removeTitle: String {
+        if case .app = item { return String(localized: "Uninstall \(item.title)?") }
+        return String(localized: "Remove \(item.title)?")
+    }
     private var removeMessage: String {
-        if case .app = item { return "It is uninstalled from Android, with its data." }
-        return "Its files and saved progress are deleted from Husk."
+        if case .app = item { return String(localized: "It is uninstalled from Android, with its data.") }
+        return String(localized: "Its files and saved progress are deleted from Husk.")
     }
 }
 
@@ -1203,7 +1209,7 @@ struct BusyStrip: View {
 /// A search field as the system draws one.
 struct SearchField: View {
     @Binding var text: String
-    let prompt: String
+    let prompt: LocalizedStringKey
     @FocusState private var focused: Bool
 
     var body: some View {

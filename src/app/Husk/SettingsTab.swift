@@ -513,14 +513,11 @@ struct InputSettings: View {
             } header: {
                 Text("Screen")
             } footer: {
-                Text(customRes
-                     ? "A custom resolution sets the shape itself, so this does nothing "
-                     + "while it is on. Type a wide size for landscape."
-                     : "Android cannot reshape a screen once it is running, so a "
-                     + "landscape game on a portrait screen gets letterboxed into a "
-                     + "band and looks tiny. Creating it landscape is the only way it "
-                     + "can fill it — portrait apps are letterboxed instead. Costs one "
-                     + "cold boot.")
+                if customRes {
+                    Text("A custom resolution sets the shape itself, so this does nothing while it is on. Type a wide size for landscape.")
+                } else {
+                    Text("Android cannot reshape a screen once it is running, so a landscape game on a portrait screen gets letterboxed into a band and looks tiny. Creating it landscape is the only way it can fill it — portrait apps are letterboxed instead. Costs one cold boot.")
+                }
             }
 
             Section {
@@ -629,12 +626,11 @@ struct NetworkSettings: View {
                         UserDefaults.standard.set(v, forKey: "husk.keepNetwork")
                     }
             } footer: {
-                Text(keepNetwork
-                     ? "Saving closes apps but leaves Android's framework running, so "
-                     + "the network still works after a restore."
-                     : "Saving stops the framework too. Clears every GPU resource, "
-                     + "which is steadier — but the network may not come back until a "
-                     + "cold boot.")
+                if keepNetwork {
+                    Text("Saving closes apps but leaves Android's framework running, so the network still works after a restore.")
+                } else {
+                    Text("Saving stops the framework too. Clears every GPU resource, which is steadier — but the network may not come back until a cold boot.")
+                }
             }
 
             Section {
@@ -700,7 +696,7 @@ struct JITLessSettings: View {
                 if certificate.info != nil {
                     Button(role: .destructive) { certificate.remove() } label: { Label("Remove Certificate", systemImage: "trash") }
                 }
-                if let why = certificate.lastError {
+                if let why = certificate.displayError {
                     Text(why).font(.caption).foregroundStyle(.orange)
                 }
             } header: {
@@ -927,11 +923,15 @@ struct SavedMachineSettings: View {
                     Text(deleteResult).font(.caption).foregroundStyle(.secondary)
                 }
             } footer: {
-                Text(QemuRunner.shared.hasSnapshot
-                     ? "Currently saved: "
-                     + ((QemuRunner.shared.snapshotDisplay ?? "sw").contains("gl")
-                        ? "GPU" : "software") + "."
-                     : "Nothing is saved, so Android boots from cold.")
+                if QemuRunner.shared.hasSnapshot {
+                    if (QemuRunner.shared.snapshotDisplay ?? "sw").contains("gl") {
+                        Text("Currently saved: GPU.")
+                    } else {
+                        Text("Currently saved: software.")
+                    }
+                } else {
+                    Text("Nothing is saved, so Android boots from cold.")
+                }
             }
 
             Section {
@@ -952,10 +952,11 @@ struct SavedMachineSettings: View {
                     Text(removeResult).font(.caption).foregroundStyle(.secondary)
                 }
             } footer: {
-                Text(androidBytes > 0
-                     ? "Android's system, its data and the saved machine take \(ByteCountFormatter.string(fromByteCount: androidBytes, countStyle: .file)). "
-                     + "Apps and games on the translation layer do not need them. Android downloads again the next time it is started."
-                     : "Android is not downloaded.")
+                if androidBytes > 0 {
+                    Text("Android's system, its data and the saved machine take \(ByteCountFormatter.string(fromByteCount: androidBytes, countStyle: .file)). Apps and games on the translation layer do not need them. Android downloads again the next time it is started.")
+                } else {
+                    Text("Android is not downloaded.")
+                }
             }
 
             Section {
@@ -969,7 +970,7 @@ struct SavedMachineSettings: View {
         .confirmationDialog("Which saved machine?", isPresented: $askWhichToDelete,
                             titleVisibility: .visible) {
             Button("GPU machine", role: .destructive) { forget("gl", "GPU") }
-            Button("Software machine", role: .destructive) { forget("sw", "software") }
+            Button("Software machine", role: .destructive) { forget("sw", String(localized: "software")) }
             Button("Cancel", role: .cancel) { }
         } message: {
             Text("Android will boot from cold once, then save a new one.")
@@ -978,7 +979,7 @@ struct SavedMachineSettings: View {
             Button("Remove Android", role: .destructive) {
                 let freed = GuestImage.shared.removeAll()
                 androidBytes = GuestImage.shared.androidBytes
-                removeResult = "Freed \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file))."
+                removeResult = String(localized: "Freed \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file)).")
             }
             Button("Cancel", role: .cancel) { }
         } message: {
@@ -988,9 +989,9 @@ struct SavedMachineSettings: View {
 
     private func forget(_ mode: String, _ name: String) {
         if QemuRunner.shared.forgetSnapshot(mode: mode) {
-            deleteResult = "Deleted the \(name) machine. The next launch boots from cold."
+            deleteResult = String(localized: "Deleted the \(name) machine. The next launch boots from cold.")
         } else {
-            deleteResult = "No \(name) machine is saved, so nothing was deleted."
+            deleteResult = String(localized: "No \(name) machine is saved, so nothing was deleted.")
         }
     }
 }
@@ -1131,7 +1132,7 @@ struct AppearanceSettings: View {
                                         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                                             .strokeBorder(appIcon == icon ? Color.accentColor : .clear, lineWidth: 3))
                                 }
-                                Text(icon.title)
+                                Text(icon.displayTitle)
                                     .font(.caption)
                                     .foregroundStyle(appIcon == icon ? Color.accentColor : .primary)
                                     .lineLimit(1)

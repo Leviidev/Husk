@@ -21,6 +21,13 @@ final class SigningCertificate: ObservableObject {
 
     @Published private(set) var info: Info?
     @Published var lastError: String?
+    var displayError: String? {
+        switch lastError {
+        case "That file could not be read.": return String(localized: "That file could not be read.")
+        case "There is no screen to show the file picker on.": return String(localized: "There is no screen to show the file picker on.")
+        default: return lastError
+        }
+    }
 
     private static let service = "com.husk.signing"
     private static let callbackScheme = "husk"

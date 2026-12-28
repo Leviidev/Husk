@@ -69,10 +69,10 @@ final class CompatibilityStore: ObservableObject {
         case works, opens, broken, protected
         var label: String {
             switch self {
-            case .works: return "Works"
-            case .opens: return "Opens"
-            case .broken: return "Doesn\u{2019}t Work"
-            case .protected: return "Protected"
+            case .works: return String(localized: "Works")
+            case .opens: return String(localized: "Opens")
+            case .broken: return String(localized: "Doesn\u{2019}t Work")
+            case .protected: return String(localized: "Protected")
             }
         }
         var symbol: String {
@@ -93,10 +93,10 @@ final class CompatibilityStore: ObservableObject {
         }
         var explanation: String {
             switch self {
-            case .works: return "Runs and plays or works normally."
-            case .opens: return "Starts and shows its screens, but has not been fully tested or has problems."
-            case .broken: return "Crashes or closes while starting."
-            case .protected: return "Refuses to run outside a real Android phone (anti-cheat, anti-tamper or DRM). Husk does not get around that."
+            case .works: return String(localized: "Runs and plays or works normally.")
+            case .opens: return String(localized: "Starts and shows its screens, but has not been fully tested or has problems.")
+            case .broken: return String(localized: "Crashes or closes while starting.")
+            case .protected: return String(localized: "Refuses to run outside a real Android phone (anti-cheat, anti-tamper or DRM). Husk does not get around that.")
             }
         }
     }
@@ -288,7 +288,11 @@ struct CompatibilitySection: View {
         let entry = compat.entry(subject.package)
         Section {
             if compat.maintenance {
-                Label { Text(CompatibilityStore.maintenanceMessage).font(.footnote).fixedSize(horizontal: false, vertical: true) }
+                Label {
+                        Text(Bundle.main.localizedString(forKey: CompatibilityStore.maintenanceMessage,
+                                                         value: CompatibilityStore.maintenanceMessage, table: nil))
+                            .font(.footnote).fixedSize(horizontal: false, vertical: true)
+                    }
                     icon: { Image(systemName: "wrench.and.screwdriver").foregroundStyle(.orange) }
                     .padding(.vertical, 2)
             }
@@ -340,7 +344,7 @@ struct CompatReportSheet: View {
                     ForEach([CompatibilityStore.Status.works, .opens, .broken], id: \.self) { s in
                         Button { status = s } label: {
                             HStack {
-                                Label(s == .opens ? "Opens, but Has Problems" : s.label, systemImage: s.symbol)
+                                Label(s == .opens ? String(localized: "Opens, but Has Problems") : s.label, systemImage: s.symbol)
                                     .foregroundStyle(.primary)
                                 Spacer()
                                 if status == s { Image(systemName: "checkmark").foregroundStyle(.tint) }
@@ -348,7 +352,11 @@ struct CompatReportSheet: View {
                         }
                     }
                 } header: {
-                    Text(subject.afterPlaying ? "How did \(subject.name) run?" : "How does \(subject.name) run?")
+                    if subject.afterPlaying {
+                        Text("How did \(subject.name) run?")
+                    } else {
+                        Text("How does \(subject.name) run?")
+                    }
                 }
                 Section("Notes") {
                     if #available(iOS 16, *) {

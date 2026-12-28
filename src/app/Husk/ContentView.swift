@@ -576,9 +576,10 @@ struct ContentView: View {
                 HuskLog.log("jit", "refusing to start QEMU: no trap servicer is "
                                  + "answering and MAP_JIT does not execute here")
                 // Said on screen too: a Start button that silently does nothing reads as a hang (#122).
-                host.say("Android can't start without JIT",
-                         JITBootstrap.lastFailure ?? "Husk could not get executable memory. Turn JIT on again (Settings > JIT) and retry.",
-                         good: false)
+                let detail = JITBootstrap.lastFailure.map {
+                    Bundle.main.localizedString(forKey: $0, value: $0, table: nil)
+                } ?? String(localized: "Husk could not get executable memory. Turn JIT on again (Settings > JIT) and retry.")
+                host.say(String(localized: "Android can't start without JIT"), detail, good: false)
                 booting = false
                 return
             }
@@ -736,7 +737,7 @@ struct GuestScreenView: View {
                     ProgressView(value: Double(runner.bootProgress), total: 100)
                         .progressViewStyle(.linear)
                         .frame(width: 200)
-                    Text(runner.setupMessage ?? "Starting Android…")
+                    Text(runner.setupMessage ?? String(localized: "Starting Android…"))
                         .font(.caption2).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
@@ -985,7 +986,7 @@ struct ControlsSheet: View {
         }
     }
 
-    private func row(_ icon: String, _ title: String,
+    private func row(_ icon: String, _ title: LocalizedStringKey,
                      on: Bool, available: Bool) -> some View {
         HStack(spacing: 14) {
             Image(systemName: icon)
