@@ -5,7 +5,6 @@
  * bionic has no named semaphores, and an app's standard input is empty, so both answer as an Android device does.
  * Tested on a host by tests/translation-layer/run_bionic_misc.sh.
  */
-#define _REENTRANT   /* Darwin declares lgamma_r only with this */
 #define _DARWIN_C_SOURCE
 #define _GNU_SOURCE
 #include "husk-tl-bionic.h"
@@ -16,6 +15,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+/* Darwin's <math.h> hides these behind feature macros; libm exports them on both hosts. */
+extern double lgamma_r(double, int *);
+extern float lgammaf_r(float, int *);
 
 enum { G_EINVAL = 22, G_E2BIG = 7, G_EBADF = 9, G_EILSEQ = 84, G_ENOSYS = 38 };
 
