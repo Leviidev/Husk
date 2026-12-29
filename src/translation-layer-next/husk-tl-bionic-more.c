@@ -5,6 +5,7 @@
  * bionic has no named semaphores, and an app's standard input is empty, so both answer as an Android device does.
  * Tested on a host by tests/translation-layer/run_bionic_misc.sh.
  */
+#define _REENTRANT   /* Darwin declares lgamma_r only with this */
 #define _DARWIN_C_SOURCE
 #define _GNU_SOURCE
 #include "husk-tl-bionic.h"
