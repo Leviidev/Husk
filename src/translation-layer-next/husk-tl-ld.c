@@ -1557,6 +1557,49 @@ static bool adrp_targets_code(const tl_lib *L, const uint32_t *w, size_t i, size
     return false;
 }
 
+/*
+ * Whether a vaddr that the code at `site` forms is the address of a table of code offsets: a relative C++ vtable (Clang's, which
+ * Unity 6 has in .rodata) or a switch's jump table (Clang before 8). Its first word, added to its own address, gives the first
+ * method's or case's. A dylib copies .rodata too (see map_library), but an address computed from the copy is in the copy's range,
+ * which is not code: with JIT, codewrite's fault handler moves the call to the image; without it, iOS ends the app at the call
+ * ("CODESIGNING Invalid Page"). So code must name these in the image. All other read-only data stays in the copy: offsets in it (a
+ * switch that returns pointers to constant structs) lead to data that is relocated only there. A string or number can lead into
+ * code by chance, so the word must not lead into the middle of a function the unwind tables describe, other than the one `site` is
+ * in (a jump table's). They do not describe the PLT, which a method in another library is called through.
+ * Known limit: the type_info slot before the methods leads to data, which through the image is not relocated, so dynamic_cast and
+ * typeid fail on a class that has both a relative vtable and RTTI.
+ */
+static bool code_offsets(const tl_lib *L, uint64_t site, uint64_t vaddr)
+{
+    uint64_t off = vaddr - L->base_vaddr;
+    if (!L->dup || L->go_data || (vaddr & 3u) || off + 4 > L->npages * PAGE || in_code(L, vaddr) || writable_vaddr(L, vaddr)) return false;
+    int32_t rel;
+    memcpy(&rel, at(L, vaddr), 4);
+    uint64_t to = vaddr + (uint64_t)(int64_t)rel;
+    if ((to & 3u) || !in_code(L, to)) return false;
+    size_t lo = 0, hi = L->nfde;                                                 /* the functions that start at or before it */
+    while (lo < hi) { size_t mid = (lo + hi) / 2; if (L->fde_start[mid] <= to) lo = mid + 1; else hi = mid; }
+    return lo == 0 || L->fde_start[lo - 1] == to || to >= L->fde_end[lo - 1] || (site >= L->fde_start[lo - 1] && site < L->fde_end[lo - 1]);
+}
+
+/* The same for the address an adrp forms with an "add Xd, Xn, #imm". Compilers keep the two in one basic block but can schedule many
+ * instructions between them, so the search goes on until a branch, or until the adrp's register is overwritten. */
+static bool adrp_targets_offsets(const tl_lib *L, const uint32_t *w, size_t i, size_t nwords, uint64_t site, uint32_t rd, uintptr_t tp)
+{
+    if (!L->dup) return false;
+    for (size_t k = i + 1; k < nwords; k++) {
+        uint32_t n = w[k];
+        if ((n & 0x1C000000u) == 0x14000000u && (n >> 24) != 0xD5u) return false;       /* a branch (0xD5: mrs, nop, barriers) */
+        if ((n & 0xFF800000u) == 0x91000000u && ((n >> 5) & 0x1Fu) == rd) {             /* add Xd, Xn, #imm{, lsl #12} */
+            uint64_t imm = (n >> 10) & 0xFFFu;
+            if (n & (1u << 22)) imm <<= 12;
+            if (code_offsets(L, site, (uint64_t)(tp - (uintptr_t)L->rx) + imm + L->base_vaddr)) return true;
+        }
+        if ((a64_gpr_mask(n | (0x1Fu << 5)) >> rd) & 1u) return false;                  /* named other than as the base register */
+    }
+    return false;
+}
+
 static void patch_image(tl_lib *L, size_t *n_tpidr, size_t *n_adrp, size_t *n_adr, size_t *n_svc)
 {
     *n_tpidr = *n_adrp = *n_adr = *n_svc = 0;
@@ -1605,7 +1648,8 @@ static void patch_image(tl_lib *L, size_t *n_tpidr, size_t *n_adrp, size_t *n_ad
                     size_t tpg = (tp - (uintptr_t)L->rx) / PAGE;
                     uint64_t tv = (uint64_t)(tp - (uintptr_t)L->rx) + L->base_vaddr;
                     if ((data_page(L, tpg) || writable_range(L, tv, tv + 0x1000) || (mixed_page(L, tpg) && !in_code(L, tv)))
-                        && !adrp_targets_code(L, w, i, nwords, insn & 0x1Fu, tp)) {
+                        && !adrp_targets_code(L, w, i, nwords, insn & 0x1Fu, tp)
+                        && !adrp_targets_offsets(L, w, i, nwords, va, insn & 0x1Fu, tp)) {
                         w[i] = encode_adrp(insn & 0x1Fu, pc, data_view(L, (const void *)tp));
                         (*n_adrp)++;
                     }
@@ -1640,7 +1684,7 @@ static void patch_image(tl_lib *L, size_t *n_tpidr, size_t *n_adrp, size_t *n_ad
                 uintptr_t tp = (uintptr_t)pc + (uintptr_t)imm;
                 uint64_t tv = (uint64_t)(tp - (uintptr_t)L->rx) + L->base_vaddr;
                 if (tp >= (uintptr_t)L->rx && tp < (uintptr_t)L->rx + L->npages * PAGE
-                    && redirect_data(L, tv)) {
+                    && redirect_data(L, tv) && !code_offsets(L, va, tv)) {
                     uint32_t branch;
                     if (adr_stub(L, pc, insn & 0x1Fu, data_view(L, (const void *)tp), &branch)) { w[i] = branch; (*n_adr)++; }
                     else L->n_adr_failed++;

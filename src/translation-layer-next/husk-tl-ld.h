@@ -159,7 +159,9 @@ bool tl_ld_aot_build(const char *name, const uint8_t *file, size_t flen, tl_ld_a
 /* What a dylib made from a library records about it (section __TEXT,__husk_manifest), so the loader only imports a dylib that was
  * made from this exact file by a compatible loader. */
 #define TL_AOT_MAGIC   "HUSKAOT1"
-#define TL_AOT_VERSION 11u         /* Includes copied read-only/unwind metadata inside merged executable PT_LOADs. */
+#define TL_AOT_VERSION 13u         /* bump whenever the rewrites or the dylib's layout change: an old dylib must not be imported
+                                      (11: read-only/unwind metadata inside merged executable PT_LOADs is copied too;
+                                      12: only in test builds; 13: code names tables of code offsets in the image) */
 typedef struct tl_aot_manifest {
     char magic[8];
     uint32_t version, page;            /* TL_AOT_VERSION; 16384 */
