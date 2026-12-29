@@ -72,6 +72,10 @@ typedef struct tl_dvm_hooks {
 } tl_dvm_hooks;
 extern const tl_dvm_hooks *tl_dvm;
 
+/* Called as RegisterNatives binds each method, under the JNI lock; what it returns is bound instead. NULL: nothing is. It must not
+   call JNI. (husk-tl-dvm-android.c: Unity's lifecycle natives, logged.) */
+extern void *(*tl_jni_native_wrap)(const char *cls, const char *name, const char *sig, void *fn);
+
 /* Exceptions, for the interpreter. */
 jobj *tl_jni_pending_object(void);
 void tl_jni_set_pending(jobj *e);

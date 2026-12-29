@@ -23,6 +23,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "husk-tl-arm32.h"
 #include "husk-tl-bionic.h"
 #include "husk-tl-egl.h"
 #include "husk-tl-internal.h"
@@ -279,19 +280,128 @@ NAT(N_processRestarted) { (void)self; (void)a; (void)ret; void tl_ld_jni_restart
 NAT(N_exit) { (void)self; (void)a; (void)ret; tl_log_line("javaapp: the app finished"); atomic_store(&A.ended, true); return true; }
 NAT(N_uptimeNanos) { (void)self; (void)a; struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); *ret = J((int64_t)t.tv_sec * 1000000000ll + t.tv_nsec); return true; }
 NAT(N_registerProcessLoader) { (void)self; *ret = I(dvm_register_process_loader(a[0].l)); return true; }
+/*
+ * Leaving the screen and coming back, as Android does it. A phone that leaves an app takes its window's focus, then pauses it,
+ * then stops it; coming back, it restarts, starts and resumes it, then gives the focus back. Husk's framework pauses and
+ * resumes only (AppRunner.hostPause). Unity's player reacts to each step: the focus is OnApplicationFocus, and a player that
+ * allows a resizable window pauses on onStop rather than onPause. An idle game that counts the time it was away from either
+ * missed it (Idling to Rule the Gods seemed not to count the time away when Husk was left and come back to). For a Unity game, the
+ * steps Husk's framework leaves out are made here, on the app's main thread, before the framework's own pause or resume runs
+ * (which then finds the activity already paused, or resumed, and does nothing more: pollInput hands out one of them at a time).
+ */
+static bool g_unity_app;
+
+static void lifecycle_call(jobj *o, const char *name, const char *sig, const jvalue *args)
+{
+    if (!o) return;
+    tl_jni_call(o, name, sig, args);
+    if (tl_jni_pending()) { tl_log_line("javaapp: %s threw", name); tl_jni_clear(); }
+}
+
+/* Fingers still down as the game is left: they are cancelled, as Android does when a window goes. The framework's own finger list
+   says which there are, and forgets them, so their real end, which may still come, is not delivered. */
+static void cancel_touches(void)
+{
+    if (tl_jni_get_static("husk/AppRunner", "down", "I").i <= 0) return;
+    jobj *ids = tl_jni_get_static("husk/AppRunner", "ids", "[I").l;
+    jobj *xs = tl_jni_get_static("husk/AppRunner", "xs", "[F").l, *ys = tl_jni_get_static("husk/AppRunner", "ys", "[F").l;
+    if (!ids || !xs || !ys) return;
+    jvalue a[4]; memset(a, 0, sizeof(a));
+    a[0].i = 3; a[1].i = *(int32_t *)ids->arr.data; a[2].f = *(float *)xs->arr.data; a[3].f = *(float *)ys->arr.data;
+    if (!tl_dvm_call_static("husk/AppRunner", "touch", "(IIFF)V", a, NULL)) { tl_log_line("javaapp: cancelling the touches threw"); tl_jni_clear(); }
+}
+
+static void unity_host_lifecycle(bool pause)
+{
+    jvalue r; r.j = 0;
+    if (!tl_dvm_call_static("husk/AppRunner", "top", "()Landroid/app/Activity;", NULL, &r) || !r.l) { tl_jni_clear(); return; }
+    jobj *act = r.l;
+    if (tl_jni_call(act, "isResumedHusk", "()Z", NULL).z != pause) return;
+    if (!pause && tl_jni_call(act, "huskVisible", "()Z", NULL).z) return;     /* it was not stopped: the framework resumes it */
+    /* in the activity's own process (android:process), as the framework runs its callbacks */
+    jvalue a, scope; a.l = act; r.j = 0; scope.j = 0;
+    if (tl_dvm_call_static("husk/Processes", "owner", "(Landroid/content/Context;)Lhusk/Processes$State;", &a, &r) && r.l)
+        tl_dvm_call_static("husk/Processes", "enter", "(Lhusk/Processes$State;)Lhusk/Processes$Scope;", &r, &scope);
+    tl_jni_clear();
+    if (pause) {
+        cancel_touches();
+        jobj *win = tl_jni_call(act, "getWindow", "()Landroid/view/Window;", NULL).l;
+        jobj *decor = win ? tl_jni_call(win, "peekDecorView", "()Landroid/view/View;", NULL).l : NULL;
+        /* a dialog above it may have the focus already */
+        bool focused = decor && tl_jni_call(decor, "hasWindowFocus", "()Z", NULL).z;
+        tl_jni_clear();
+        jvalue focus; focus.j = 0;
+        if (focused) lifecycle_call(decor, "dispatchWindowFocusChanged", "(Z)V", &focus);
+        lifecycle_call(act, "huskPause", "()V", NULL);
+        lifecycle_call(act, "huskStop", "()V", NULL);
+        tl_log_line("javaapp: left the screen: %s %spauses and stops", tl_jni_class_name(act), focused ? "loses the window's focus, " : "");
+    } else {
+        /* Stopping took its window away. Resuming adds it again, and the framework gives it the focus with its first layout,
+           unless a dialog has it. */
+        lifecycle_call(act, "huskRestart", "()V", NULL);
+        lifecycle_call(act, "huskStart", "()V", NULL);
+        lifecycle_call(act, "huskResume", "()V", NULL);
+        tl_log_line("javaapp: back on the screen: %s restarts, starts and resumes", tl_jni_class_name(act));
+    }
+    lifecycle_call(scope.l, "close", "()V", NULL);
+}
+
+/* What Unity's player is told, in the log: its pause, resume and focus natives, as they are called. */
+static uint8_t (*u_native_pause)(void *, void *);
+static void (*u_native_resume)(void *, void *);
+static void (*u_native_focus)(void *, void *, uint8_t);
+static uint8_t w_native_pause(void *env, void *self) { tl_log_line("unity: nativePause (OnApplicationPause(true))"); return u_native_pause(env, self); }
+static void w_native_resume(void *env, void *self) { tl_log_line("unity: nativeResume (OnApplicationPause(false))"); u_native_resume(env, self); }
+static void w_native_focus(void *env, void *self, uint8_t f)
+{
+    tl_log_line("unity: nativeFocusChanged(%s) (OnApplicationFocus(%s))", f ? "true" : "false", f ? "true" : "false");
+    u_native_focus(env, self, f);
+}
+static void *unity_native_wrap(const char *cls, const char *name, const char *sig, void *fn)
+{
+    /* (a 32-bit library's native is a tag for the ARM32 translator, not a function to call from here: bound as it is) */
+    if (tl_a32_is_fn(fn) || strncmp(cls, "com/unity3d/player/", 19)) return fn;
+    /* (one function each: a second, different one is bound as it is, unlogged) */
+#define WRAP(nm, sg, orig, w) if (!strcmp(name, nm) && !strcmp(sig, sg)) { \
+        if (orig && (void *)orig != fn) return fn; \
+        orig = fn; return (void *)w; }
+    WRAP("nativePause", "()Z", u_native_pause, w_native_pause)
+    WRAP("nativeResume", "()V", u_native_resume, w_native_resume)
+    WRAP("nativeFocusChanged", "(Z)V", u_native_focus, w_native_focus)
+#undef WRAP
+    return fn;
+}
+
+/* Before the app starts (on), and when its session ends. */
+static void host_lifecycle_setup(bool on)
+{
+    g_unity_app = on && tl_ld_has_lib("libunity.so");
+    if (on) { u_native_pause = NULL; u_native_resume = NULL; u_native_focus = NULL; }
+    __atomic_store_n(&tl_jni_native_wrap, g_unity_app ? unity_native_wrap : NULL, __ATOMIC_RELEASE);
+}
+
 NAT(N_pollInput)
 {
     (void)self; (void)a;
     pthread_mutex_lock(&A.q_lock);
     int n = A.qn / 4;
     if (!n) { pthread_mutex_unlock(&A.q_lock); *ret = L(NULL); return true; }
-    jobj *arr = tl_jni_new_prim_array('I', (uint32_t)(1 + A.qn));
+    /* A Unity game gets each of the host's pauses and resumes alone, after the events queued before it: its steps are made here,
+       before Java sees it, and must not overtake those events or the framework's part of the one before. */
+    if (g_unity_app) {
+        int k = 0;
+        while (k < n && A.q[4 * k] != 6) k++;
+        n = k ? k : 1;
+    }
+    jobj *arr = tl_jni_new_prim_array('I', (uint32_t)(1 + 4 * n));
     arr->refs = 1u << 30;
     int32_t *v = arr->arr.data;
     v[0] = n;
-    memcpy(v + 1, A.q, (size_t)A.qn * 4);
-    A.qn = 0;
+    memcpy(v + 1, A.q, (size_t)n * 16);
+    A.qn -= 4 * n;
+    memmove(A.q, A.q + 4 * n, (size_t)A.qn * 4);
     pthread_mutex_unlock(&A.q_lock);
+    if (g_unity_app && v[1] == 6) unity_host_lifecycle(v[2] != 0);
     *ret = L(arr);
     return true;
 }
@@ -1271,6 +1381,7 @@ bool tl_javaapp_start(const tl_javaapp_config *cfg)
     if (cfg->extra_dex && !tl_dvm_add_apk(cfg->extra_dex)) { tl_log_line("javaapp: extra test DEX did not open"); return false; }
     { char lib[1100]; snprintf(lib, sizeof(lib), "%s/lib", A.data); mkdir(lib, 0755); tl_ld_apk_libs(stub_lib, lib); }
     { pthread_attr_t rt; pthread_attr_init(&rt); pthread_attr_setstacksize(&rt, 64u << 20); A.gl_thread_started = pthread_create(&A.gl_thread, &rt, gl_main, NULL) == 0; }
+    host_lifecycle_setup(true);
     pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 256u << 20);
     A.app_started = pthread_create(&A.app_thread, &at, app_main, NULL) == 0;
     return A.app_started;
@@ -1281,6 +1392,7 @@ void tl_javaapp_stop(void)
     atomic_store(&A.ended, true);
     if (A.app_started) { pthread_join(A.app_thread, NULL); A.app_started = false; }
     if (A.gl_thread_started) { pthread_join(A.gl_thread, NULL); A.gl_thread_started = false; }
+    host_lifecycle_setup(false);
     A.gl_started = false;
     A.gl_view = NULL; A.gl_renderer = NULL; A.content = NULL;
     pthread_mutex_lock(&A.q_lock); A.qn = 0; pthread_mutex_unlock(&A.q_lock);
