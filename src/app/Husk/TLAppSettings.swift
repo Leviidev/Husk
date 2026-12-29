@@ -63,6 +63,28 @@ struct TLAppSettings: Codable, Equatable {
         }
     }
 
+    /// How a game drawn behind Husk's Java runtime (Unity 6) reaches the screen: each frame copied through the CPU, or handed
+    /// over on the GPU (husk-tl-egl.c). Automatic is the GPU for the games it has been tried with (Idling to Rule the Gods).
+    enum FrameHandoff: String, Codable, CaseIterable, Identifiable {
+        case auto, gpu, cpu
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .auto: return "Automatic"
+            case .gpu: return "GPU"
+            case .cpu: return "CPU Copy"
+            }
+        }
+        /// For the runtime (TL_GPU_COMPOSITOR), set before the game starts. It replaces a value set by hand.
+        func apply() {
+            switch self {
+            case .auto: unsetenv("TL_GPU_COMPOSITOR")
+            case .gpu: setenv("TL_GPU_COMPOSITOR", "1", 1)
+            case .cpu: setenv("TL_GPU_COMPOSITOR", "0", 1)
+            }
+        }
+    }
+
     /// Where the app opens: full screen, or a window over Husk that can be moved, resized and minimised (Multitasking).
     enum WindowMode: String, Codable, CaseIterable, Identifiable {
         /// As Settings › Multitasking says for every app.
@@ -95,6 +117,7 @@ struct TLAppSettings: Codable, Equatable {
     var geode = false
     /// Java apps that draw in their own window (Ren'Py games): each frame is shown before the next is drawn.
     var frameSync = false
+    var frameHandoff: FrameHandoff = .auto
 
     init() {}
 
@@ -112,6 +135,7 @@ struct TLAppSettings: Codable, Equatable {
         haptics = try c.decodeIfPresent(Bool.self, forKey: .haptics) ?? true
         geode = try c.decodeIfPresent(Bool.self, forKey: .geode) ?? false
         frameSync = try c.decodeIfPresent(Bool.self, forKey: .frameSync) ?? false
+        frameHandoff = try c.decodeIfPresent(FrameHandoff.self, forKey: .frameHandoff) ?? .auto
         window = try c.decodeIfPresent(WindowMode.self, forKey: .window) ?? .auto
     }
 
@@ -223,12 +247,16 @@ struct TLAppSettingsView: View {
             if app.screenEngine == .java, app.report?.engine != "libGDX" {
                 Section {
                     Toggle("Wait for each frame", isOn: $settings.frameSync)
+                    Picker("Frame Handoff", selection: $settings.frameHandoff) {
+                        ForEach(TLAppSettings.FrameHandoff.allCases) { Text($0.title).tag($0) }
+                    }
                 } header: {
                     Text("Graphics Fixes")
                 } footer: {
                     Text("Turn this on if the picture goes black or breaks into misplaced pieces, as it can in Ren'Py games. The game "
                        + "waits for each frame to be shown before it draws the next, which can make it a little slower. Applies the "
-                       + "next time the game is opened.")
+                       + "next time the game is opened.\n\nFrame Handoff is for Unity 6 games: GPU skips a copy of every frame; CPU Copy is "
+                       + "the slower way that works everywhere, if the picture is wrong with GPU. It applies the next time the game starts.")
                 }
             }
 

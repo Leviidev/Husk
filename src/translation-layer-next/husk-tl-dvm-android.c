@@ -893,15 +893,8 @@ void tl_javaapp_set_frame_sync(bool on)
  * buffer when it is made but takes every lower number for finished when one finishes: had the render thread made its buffer after the
  * app made its next one, and finished before that was even submitted, ANGLE would reuse the memory the draws of the app still read
  * (triangles in the wrong place) and read a frame back before it was drawn (black). In the swap the app has nothing unsubmitted. */
-void tl_javaapp_app_pixels(const void *px, int w, int h)
+static void app_frame_publish_locked(void)      /* E2.lk is held; E2 has the frame */
 {
-    pthread_mutex_lock(&E2.lk);
-    if (!px) { E2.on = false; E2.seq++; pthread_mutex_unlock(&E2.lk); return; }
-    size_t n = (size_t)w * h * 4;
-    if (E2.pw != w || E2.ph != h || !E2.px) E2.px = realloc(E2.px, n);
-    if (E2.px) memcpy(E2.px, px, n);
-    E2.pw = w; E2.ph = h; E2.tex = 0;
-    E2.x = 0; E2.y = 0; E2.w = A.cfg.width; E2.h = A.cfg.height;
     E2.on = true;
     uint64_t mine = ++E2.seq;
     pthread_cond_broadcast(&E2.cv);
@@ -912,8 +905,47 @@ void tl_javaapp_app_pixels(const void *px, int w, int h)
         struct timespec ts = { 0, (long)left };
         pthread_cond_timedwait_relative_np(&E2.cv, &E2.lk, &ts);
     }
+}
+void tl_javaapp_app_pixels(const void *px, int w, int h)
+{
+    pthread_mutex_lock(&E2.lk);
+    if (!px) { E2.on = false; E2.seq++; pthread_mutex_unlock(&E2.lk); return; }
+    size_t n = (size_t)w * h * 4;
+    E2.px = realloc(E2.px, n);          /* pw and ph may be a texture's (tl_javaapp_app_texture), not this buffer's */
+    if (E2.px) memcpy(E2.px, px, n);
+    E2.pw = w; E2.ph = h; E2.tex = 0;
+    E2.x = 0; E2.y = 0; E2.w = A.cfg.width; E2.h = A.cfg.height;
+    app_frame_publish_locked();
     pthread_mutex_unlock(&E2.lk);
 }
+/* Unity 6's frames on the GPU: the GL context its EGL window draws with shares texture objects with the Java UI compositor, so
+ * each frame is copied into a texture the compositor draws (husk-tl-egl.c) instead of read back through the CPU and uploaded
+ * again. TL_GPU_COMPOSITOR (a game's Frame Handoff setting) is "1" for every game, "0" for none; unset, it is on for the games
+ * it has been tried with. eglCreateContext asks before Unity's context is made, and makes it unshared if sharing fails. */
+void *tl_javaapp_share_context(void *display)
+{
+    const char *on = getenv("TL_GPU_COMPOSITOR");
+    if (on ? on[0] != '1' : strcmp(A.pkg, "de.shugasu.itrtg") != 0) return NULL;
+    if (pthread_equal(pthread_self(), g_render_thread)) return NULL;     /* a GLSurfaceView's context: it draws on the screen itself */
+    pthread_mutex_lock(&E2.lk);
+    void *ctx = (E2.ready && E2.dpy == display) ? E2.ui : NULL;
+    pthread_mutex_unlock(&E2.lk);
+    return ctx;
+}
+
+/* Ownership: the app's EGL context owns the texture; the UI context merely
+ * samples it, using GL object sharing. The source thread has flushed its copy
+ * (husk-tl-egl.c) when it publishes the texture under E2.lk. */
+void tl_javaapp_app_texture(unsigned tex, int w, int h)
+{
+    if (!tex || w <= 0 || h <= 0) return;
+    pthread_mutex_lock(&E2.lk);
+    E2.tex = tex; E2.pw = w; E2.ph = h;
+    E2.x = 0; E2.y = 0; E2.w = A.cfg.width; E2.h = A.cfg.height;
+    app_frame_publish_locked();
+    pthread_mutex_unlock(&E2.lk);
+}
+
 static uint64_t app_frame_seq(void) { pthread_mutex_lock(&E2.lk); uint64_t q = E2.seq; pthread_mutex_unlock(&E2.lk); return q; }
 static void app_frame_shown(uint64_t q) { pthread_mutex_lock(&E2.lk); E2.shown = q; pthread_cond_broadcast(&E2.cv); pthread_mutex_unlock(&E2.lk); }
 /* Sleep ns, or until the app has a frame after seq. */
