@@ -884,7 +884,7 @@ final class AndroidHost: ObservableObject {
     }
 
     @Published private(set) var isReady = false
-    @Published private(set) var status = "Starting Android…"
+    @Published private(set) var status = String(localized: "Starting Android…")
     /// Why the last start was refused, if it was. Nil while a start is live.
     @Published private(set) var startFailure: String?
     @Published private(set) var packages: [Package] = AndroidHost.loadCatalogue()
@@ -923,7 +923,7 @@ final class AndroidHost: ObservableObject {
         guard !polling, !isReady else { return }
         polling = true
         startFailure = nil
-        status = "Starting Android…"
+        status = String(localized: "Starting Android…")
         Task.detached { [weak self] in
             var attempt = 0
             while true {
@@ -946,7 +946,7 @@ final class AndroidHost: ObservableObject {
                     if booted == "1" {
                         await MainActor.run {
                             self?.isReady = true
-                            self?.status = "Android is ready"
+                            self?.status = String(localized: "Android is ready")
                             self?.polling = false
                         }
                         HuskLog.log("bridge", "guest is ready after \(attempt) attempts")
@@ -960,12 +960,12 @@ final class AndroidHost: ObservableObject {
                         await MainActor.run { self?.dumpDiagnostics() }
                         return
                     }
-                    await MainActor.run { self?.status = "Android is booting…" }
+                    await MainActor.run { self?.status = String(localized: "Android is booting…") }
                 } catch {
                     GuestBridge.shared.disconnect()
                     await MainActor.run {
-                        self?.status = attempt < 4 ? "Starting Android…"
-                                                   : "Waiting for Android (\(attempt * 3)s)…"
+                        self?.status = attempt < 4 ? String(localized: "Starting Android…")
+                                                   : String(localized: "Waiting for Android (\(attempt * 3)s)…")
                     }
                 }
                 try? await Task.sleep(nanoseconds: 3_000_000_000)

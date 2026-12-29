@@ -1058,3 +1058,66 @@
 "Freed %@." = "已释放 %@。";
 "Deleted the %@ machine. The next launch boots from cold." = "已删除 %@ 虚拟机。下次启动时将冷启动。";
 "No %@ machine is saved, so nothing was deleted." = "没有保存的 %@ 虚拟机，未删除任何内容。";
+
+/* Certificate import */
+"The store's certificate could not be opened. If you have a .p12, import that with the password you set when you exported it." = "无法打开商店提供的证书。如果你有 .p12 文件，请使用导出时设置的密码导入。";
+"That .p12 needs a password. Enter the one you set when you exported it." = "此 .p12 文件需要密码。请输入导出时设置的密码。";
+"That password did not open the .p12. Check it, or export the certificate again." = "无法用此密码打开 .p12 文件。请检查密码，或重新导出证书。";
+"This certificate belongs to team %@, but Husk was installed with team %@. Use the certificate of the Apple ID that installed Husk." = "此证书属于团队 %1$@，但 Husk 是以团队 %2$@ 的身份安装的。请使用安装 Husk 时所用 Apple ID 的证书。";
+"The certificate could not be saved in the Keychain." = "无法将证书保存到钥匙串。";
+"%@ is not installed, or did not answer." = "%@ 未安装或未响应。";
+"The store's answer had no certificate in it." = "商店的响应中没有证书。";
+
+/* Android startup */
+"Prepare for awesomeness" = "精彩即将开始";
+"Waking Android up" = "正在唤醒 Android";
+"Teaching an iPhone to speak Android" = "正在教 iPhone 说 Android 语";
+"This is a whole operating system — be patient" = "正在启动一整套操作系统，请耐心等待";
+"App by Levi" = "由 Levi 开发";
+"Star the repo if you like this sort of thing" = "喜欢的话，欢迎给仓库点个星";
+"Translating arm64, one block at a time" = "正在逐块转译 arm64 指令";
+"No, it has not frozen" = "没卡住，还在启动";
+"Unpacking the guest" = "正在解包客体系统";
+"Almost worth the wait" = "这等待快要值回票价了";
+"Negotiating with the JIT" = "正在和 JIT 商量";
+"Nearly there" = "马上就好";
+"Starting the Linux kernel" = "正在启动 Linux 内核";
+"Android init, first stage" = "Android 初始化：第一阶段";
+"Android init, second stage" = "Android 初始化：第二阶段";
+"Loading the security policy" = "正在加载安全策略";
+"Activating system packages" = "正在启用系统软件包";
+"Starting system services" = "正在启动系统服务";
+"Preparing storage" = "正在准备存储空间";
+"Starting the display server" = "正在启动显示服务器";
+"Starting the Android runtime" = "正在启动 Android 运行时";
+"Starting Android system services" = "正在启动 Android 系统服务";
+"Loading system overlays" = "正在加载系统叠加资源";
+"Boot animation running" = "正在播放开机动画";
+"Compiling apps (this is the slow part)" = "正在编译应用（此阶段较慢）";
+"Android is up" = "Android 已启动";
+"%lld%%  ·  %@  ·  %@ elapsed" = "%1$lld%%  ·  %2$@  ·  已用时 %3$@";
+"first boot takes 5–15 min" = "首次启动需 5–15 分钟";
+"%lld min · first boot takes 5–15 min" = "已用时 %lld 分钟 · 首次启动需 5–15 分钟";
+"about %lld seconds remaining" = "约剩 %lld 秒";
+"about %lld minutes remaining" = "约剩 %lld 分钟";
+"Android is ready" = "Android 已就绪";
+"Android is booting…" = "Android 正在启动…";
+"Waiting for Android (%llds)…" = "正在等待 Android（%lld 秒）…";
+
+/* PS4 package results */
+"Can't install PS4 games here" = "此处无法安装 PS4 游戏";
+"This copy of Husk doesn't have the PS4 layer." = "此版本的 Husk 不包含 PS4 层。";
+"Needs %@ free" = "需要 %@ 可用空间";
+"Is already installed" = "已安装";
+"%@ update" = "%@ 的更新";
+"Could not install %@" = "无法安装 %@";
+"%@ (and %lld more)" = "%1$@（另有 %2$lld 项安装失败）";
+"Installed %@" = "已安装 %@";
+"Installed %lld PS4 packages" = "已安装 %lld 个 PS4 安装包";
+"It's in your library." = "可在游戏库中查看。";
+
+/* Report and detail fallbacks */
+"The compatibility list could not be reached." = "无法访问兼容性列表。";
+"Husk Account" = "Husk 账户";
+"Profile, playtime and achievements" = "个人资料、游玩时长与成就";
+"Husk's PS4 layer" = "Husk 的 PS4 层";

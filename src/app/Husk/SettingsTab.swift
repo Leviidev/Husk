@@ -139,9 +139,9 @@ struct SettingsTab: View {
                 if account.signedIn { AccountAvatar(size: 60) } else { HuskMark(size: 60) }
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(account.signedIn ? (account.user?.displayName ?? "Husk Account") : "Sign In")
+                Text(account.signedIn ? (account.user?.displayName ?? String(localized: "Husk Account")) : String(localized: "Sign In"))
                     .font(.title3.weight(.semibold))
-                Text(account.signedIn ? "@" + (account.user?.username ?? "") : "Profile, playtime and achievements")
+                Text(account.signedIn ? "@" + (account.user?.username ?? "") : String(localized: "Profile, playtime and achievements"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

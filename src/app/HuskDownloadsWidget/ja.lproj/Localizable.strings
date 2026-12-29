@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Download Live Activity (Lock Screen and Dynamic Island). */
 "Done" = "完了";
 "Stopped. Open Husk to retry." = "ダウンロードが停止しました。Huskを開いて再試行してください。";

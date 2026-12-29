@@ -95,7 +95,9 @@ final class IncomingFiles: ObservableObject {
     /// it. Only fake packages (fPKG) and homebrew open; a retail package is refused with a message saying so.
     private func installPS4Packages(_ files: [URL]) {
         guard PS4Store.available, let module = PS4Store.moduleURL else {
-            AndroidHost.shared.say("Can't install PS4 games here", PS4Store.moduleURL == nil ? "This copy of Husk doesn't have the PS4 layer." : "PS4 games need iOS 17.4 or later.", good: false)
+            AndroidHost.shared.say(String(localized: "Can't install PS4 games here"),
+                                   PS4Store.moduleURL == nil ? String(localized: "This copy of Husk doesn't have the PS4 layer.")
+                                                             : String(localized: "PS4 games need iOS 17.4 or later."), good: false)
             return
         }
         let progress = PackageProgress { [weak self] text in self?.preparing = text }
@@ -113,7 +115,8 @@ final class IncomingFiles: ObservableObject {
                 let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
                 if let free = try? PS4Store.root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
                    free < size {
-                    failed.append((name, "needs \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) free"))
+                    let needed = ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
+                    failed.append((name, String(localized: "Needs \(needed) free")))
                     continue
                 }
                 // Into a hidden folder on the same volume, so the library never lists a half-installed game.
@@ -138,12 +141,13 @@ final class IncomingFiles: ObservableObject {
                 if isUpdate { try? fm.removeItem(at: dest) }
                 guard !fm.fileExists(atPath: dest.path) else {
                     try? fm.removeItem(at: temp)
-                    failed.append((sfo?.title ?? name, "is already installed"))
+                    failed.append((sfo?.title ?? name, String(localized: "Is already installed")))
                     continue
                 }
                 do {
                     try fm.moveItem(at: temp, to: dest)
-                    installed.append(isUpdate ? "\(sfo?.title ?? titleID) update" : sfo?.title ?? titleID)
+                    let title = sfo?.title ?? titleID
+                    installed.append(isUpdate ? String(localized: "\(title) update") : title)
                     HuskLog.log("ps4", "installed \(url.lastPathComponent) as \(dest.lastPathComponent)")
                 } catch {
                     try? fm.removeItem(at: temp)
@@ -155,9 +159,12 @@ final class IncomingFiles: ObservableObject {
                 PS4Store.shared.reload()
                 if let first = failed.first {
                     let (what, why) = first
-                    AndroidHost.shared.say("Could not install \(what)", why.prefix(1).uppercased() + why.dropFirst() + (failed.count > 1 ? " (and \(failed.count - 1) more)" : ""), good: false)
+                    let detail = failed.count > 1 ? String(localized: "\(why) (and \(failed.count - 1) more)") : why
+                    AndroidHost.shared.say(String(localized: "Could not install \(what)"), detail, good: false)
                 } else if !installed.isEmpty {
-                    AndroidHost.shared.say(installed.count == 1 ? "Installed \(installed[0])" : "Installed \(installed.count) PS4 packages", "It's in your library.")
+                    let title = installed.count == 1 ? String(localized: "Installed \(installed[0])")
+                                                     : String(localized: "Installed \(installed.count) PS4 packages")
+                    AndroidHost.shared.say(title, String(localized: "It's in your library."))
                 }
             }
         }

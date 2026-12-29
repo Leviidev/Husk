@@ -300,13 +300,13 @@ struct GamePage: View {
             }
 
             Section("About") {
-                LabeledContent("Runs With", value: app.report?.runnerName ?? "Unknown")
+                LabeledContent("Runs With", value: app.report?.runnerName ?? String(localized: "Unknown"))
                 if let st = GameStatusStore.shared.status(app.id) {
                     LabeledContent("Last Result") {
                         Label(st.result.label, systemImage: st.result.symbol).foregroundStyle(st.result.color)
                     }
                 }
-                LabeledContent("Last Played", value: app.lastPlayed.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Never")
+                LabeledContent("Last Played", value: app.lastPlayed.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? String(localized: "Never"))
                 LabeledContent("Size", value: fileBytes(app.apks))
             }
 
@@ -519,10 +519,10 @@ struct PS4GamePage: View {
                 }
             }
             Section("About") {
-                LabeledContent("Runs With", value: "Husk's PS4 layer")
+                LabeledContent("Runs With", value: String(localized: "Husk's PS4 layer"))
                 LabeledContent("Title ID", value: game.titleID)
                 if let v = game.version { LabeledContent("Version", value: v) }
-                LabeledContent("Last Played", value: game.lastPlayed.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Never")
+                LabeledContent("Last Played", value: game.lastPlayed.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? String(localized: "Never"))
                 LabeledContent("Folder", value: "PS4 Games/" + game.folder.lastPathComponent)
             }
         }

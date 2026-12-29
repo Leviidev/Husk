@@ -225,15 +225,16 @@ final class CompatibilityStore: ObservableObject {
             $0.timeoutInterval = 20
         }
         let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let localizedMaintenance = Bundle.main.localizedString(forKey: Self.maintenanceMessage, value: Self.maintenanceMessage, table: nil)
         guard (200..<300).contains(http.statusCode) else {
-            let message = Self.isMaintenance(http, data) ? Self.maintenanceMessage : answer?["error"] as? String
-            throw NSError(domain: "Compatibility", code: 1, userInfo: [NSLocalizedDescriptionKey: message ?? "The compatibility list could not be reached."])
+            let message = Self.isMaintenance(http, data) ? localizedMaintenance : answer?["error"] as? String
+            throw NSError(domain: "Compatibility", code: 1, userInfo: [NSLocalizedDescriptionKey: message ?? String(localized: "The compatibility list could not be reached.")])
         }
         markAsked(package)
         if answer?["queued"] as? Bool == true {
             HuskLog.log("compat", "report on \(package) kept by the site until its database is back")
             maintenance = true
-            return answer?["message"] as? String ?? Self.maintenanceMessage
+            return answer?["message"] as? String ?? localizedMaintenance
         }
         HuskLog.log("compat", "reported \(package): \(status.rawValue)")
         await refresh(force: true)
