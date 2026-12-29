@@ -80,6 +80,8 @@ struct TLAppSettings: Codable, Equatable {
     var orientation: Orientation = .auto
     var window: WindowMode = .auto
     var resolution: Resolution = .high
+    /// For a report: every file the game opens and every network call, in its log (TL_FILE_TRACE, TL_NET_TRACE).
+    var detailedLog = false
     /// The frames-per-second readout in the top bar.
     var showStats = true
     /// Start with nothing over the picture: no bar, no controller, no readout. Three fingers tapped together bring them back.
@@ -103,6 +105,7 @@ struct TLAppSettings: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         orientation = try c.decodeIfPresent(Orientation.self, forKey: .orientation) ?? .auto
         resolution = try c.decodeIfPresent(Resolution.self, forKey: .resolution) ?? .high
+        detailedLog = try c.decodeIfPresent(Bool.self, forKey: .detailedLog) ?? false
         showStats = try c.decodeIfPresent(Bool.self, forKey: .showStats) ?? true
         cleanView = try c.decodeIfPresent(Bool.self, forKey: .cleanView) ?? false
         keepAwake = try c.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? true
@@ -113,6 +116,12 @@ struct TLAppSettings: Codable, Equatable {
         geode = try c.decodeIfPresent(Bool.self, forKey: .geode) ?? false
         frameSync = try c.decodeIfPresent(Bool.self, forKey: .frameSync) ?? false
         window = try c.decodeIfPresent(WindowMode.self, forKey: .window) ?? .auto
+    }
+
+    /// What the runtime traces in this run, set before the game starts (one game per run of Husk). A value set by hand stays.
+    func applyTraces() {
+        guard detailedLog else { return }
+        for name in ["TL_FILE_TRACE", "TL_NET_TRACE"] { setenv(name, "1", 0) }
     }
 
     private static func url(_ id: String) -> URL {
@@ -230,6 +239,15 @@ struct TLAppSettingsView: View {
                        + "waits for each frame to be shown before it draws the next, which can make it a little slower. Applies the "
                        + "next time the game is opened.")
                 }
+            }
+
+            Section {
+                Toggle("Detailed Log", isOn: $settings.detailedLog)
+            } header: {
+                Text("Debugging")
+            } footer: {
+                Text("For a problem report: the next run's log also lists every file the game opens and every network call it makes "
+                   + "(Technical Details › Share Log). It makes the game slower and the log much longer, so turn it off again after.")
             }
 
             if app.packageName == GeodeSupport.gamePackage {

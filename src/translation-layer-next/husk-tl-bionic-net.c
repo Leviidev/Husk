@@ -465,6 +465,26 @@ static int ai_flags_to_darwin(int f)
     return r;
 }
 
+/* Each host the game looks up, once, in its log (whether it worked): which servers a game talks to -- an online save's among
+ * them -- is the first thing to know when one does not answer. Names only, never paths or data; the first 64 hosts. */
+static void note_host(const char *node, int r, bool numeric_only)
+{
+    static pthread_mutex_t lk = PTHREAD_MUTEX_INITIALIZER;
+    static char *seen[64];
+    static int n;
+    if (!node || !node[0]) return;
+    /* asked whether the name is an address (AI_NUMERICHOST), which a host name is not: the real lookup comes next */
+    if (r && numeric_only) return;
+    pthread_mutex_lock(&lk);
+    bool known = false;
+    for (int i = 0; i < n && !known; i++) known = !strcmp(seen[i], node);
+    if (!known && n < 64) {
+        seen[n++] = strdup(node);
+        tl_log_line("net: the game looks up %s%s", node, r ? " -- not found" : "");
+    }
+    pthread_mutex_unlock(&lk);
+}
+
 static int b_getaddrinfo(const char *node, const char *service, const guest_addrinfo *gh, guest_addrinfo **res)
 {
     struct addrinfo hints, *dres = NULL, *hp = NULL;
@@ -479,6 +499,7 @@ static int b_getaddrinfo(const char *node, const char *service, const guest_addr
         hp = &hints;
     }
     int r = getaddrinfo(node, service, hp, &dres);
+    note_host(node, r, gh && (gh->ai_flags & 0x4));              /* bionic's AI_NUMERICHOST */
     NTRACE("getaddrinfo(%s, %s, family %d flags %#x socktype %d) -> %d", node ? node : "(null)", service ? service : "(null)",
            gh ? gh->ai_family : -1, gh ? gh->ai_flags : -1, gh ? gh->ai_socktype : -1, r);
     if (r) return r;                                                /* EAI_* values agree with bionic's */
@@ -533,6 +554,7 @@ static __thread guest_hostent t_he;
 static void *b_gethostbyname(const char *name)
 {
     struct hostent *h = gethostbyname(name);
+    note_host(name, h ? 0 : 1, false);
     if (!h) return NULL;
     t_he.h_name = h->h_name; t_he.h_aliases = h->h_aliases; t_he.h_addrtype = dom_from_darwin(h->h_addrtype);
     t_he.h_length = h->h_length; t_he.h_addr_list = h->h_addr_list;
@@ -587,12 +609,18 @@ static int b_gethostbyname2_r(const char *name, int af, guest_hostent *out, char
     int d = dom_to_darwin(af);
     if (d < 0) { *result = NULL; if (herr) *herr = 1; return 0; }
     pthread_mutex_lock(&he_lock);
-    return he_finish(gethostbyname2(name, d), out, buf, buflen, result, herr);
+    struct hostent *h = gethostbyname2(name, d);
+    int r = he_finish(h, out, buf, buflen, result, herr);
+    note_host(name, h ? 0 : 1, false);
+    return r;
 }
 static int b_gethostbyname_r(const char *name, guest_hostent *out, char *buf, size_t buflen, guest_hostent **result, int *herr)
 {
     pthread_mutex_lock(&he_lock);
-    return he_finish(gethostbyname(name), out, buf, buflen, result, herr);
+    struct hostent *h = gethostbyname(name);
+    int r = he_finish(h, out, buf, buflen, result, herr);
+    note_host(name, h ? 0 : 1, false);
+    return r;
 }
 static int b_gethostbyaddr_r(const void *addr, socklen_t len, int type, guest_hostent *out, char *buf, size_t buflen,
                              guest_hostent **result, int *herr)
