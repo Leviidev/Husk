@@ -255,7 +255,9 @@ static void parse_sig(tl_jmeth *m)
 
 void tl_jni_register_hle(const tl_jhle *table)
 {
+    for (int t = 0; t < g_nhle; t++) if (g_hle[t] == table) return;   /* registered again by a later session */
     if (g_nhle < 32) g_hle[g_nhle++] = table;
+    else tl_log_line("jni: HLE table list is full; a table was dropped");
 }
 
 /* Whether Husk's C side implements anything of the class: a method in an HLE table, or natives registered on it. */
