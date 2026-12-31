@@ -50,12 +50,17 @@ struct ContentView: View {
     /// screen: it holds the keyboard, the console and the way out, so it is put
     /// away by default and brought back with a pull down from the top edge.
     @State private var guestChrome = false
+    /// The window's top inset, for the home screen. Never read from the window inside `body`: asking for it there lays this
+    /// same view out again while it is being evaluated ("AttributeGraph: cycle detected"), and the root then stops updating --
+    /// no question for an APK that came in, no home screen when its switch is turned on.
+    @State private var topInset: CGFloat = 0
 
     var body: some View {
-        HomeRenderer(entries: springboardEntries, topInset: ScreenInsets.current.top,
+        HomeRenderer(entries: springboardEntries, topInset: topInset,
                      nativeRequested: nativeHomeRequested, allowsSystemStatusBar: allowsSystemStatusBar) { home in
             root(home)
         }
+        .task { topInset = ScreenInsets.current.top }
     }
 
     private func root(_ home: HomeSurface) -> some View {
