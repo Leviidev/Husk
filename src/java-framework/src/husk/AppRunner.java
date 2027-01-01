@@ -135,6 +135,7 @@ public final class AppRunner {
         installProviders(app);
         Looper.setInputSink(AppRunner::deliver);
         applyInsets();
+        try {
         app.onCreate();
         /* as the system after boot: receivers in the manifest hear the device is up and the user is present, so WorkManager
            and the app's own start-up jobs run before the first activity */
@@ -151,6 +152,7 @@ public final class AppRunner {
         main.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         launch(activityClass, main, null, -1, launcher);
         Looper.loop();
+        } finally { Cameras.reset(); PhotoCapture.reset(); Geo.reset(); }
     }
     public static Application application() { return Processes.current().application != null ? Processes.current().application : sApp; }
     /** Start a non-default Android process with its own APK classes and Application. */
@@ -313,6 +315,11 @@ public final class AppRunner {
         if (Intent.ACTION_SEND.equals(action)) {
             String text = i.getStringExtra(Intent.EXTRA_TEXT);
             if (text != null) Native.share(text);
+            return;
+        }
+        if (PhotoCapture.handles(i)) {
+            final Activity caller = from instanceof Activity ? (Activity) from : top();
+            sHandler.post(() -> PhotoCapture.take(caller, i, request));
             return;
         }
         if (Documents.handles(i)) {
