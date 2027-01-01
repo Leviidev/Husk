@@ -230,15 +230,15 @@ final class IncomingFiles: ObservableObject {
 
     /// Run on the iPhone itself.
     func sendToTranslationLayer() {
+        guard !waiting.isEmpty, TranslationLayerStore.shared.busy == nil else { return }
         let urls = waiting
         waiting = []
-        guard !urls.isEmpty else {
-            HuskLog.log("ui", "choice: translation layer, but nothing is waiting")
-            return
-        }
+        Router.shared.showLibraryAfterImport()
         // Moved, not copied: the copy here is Husk's own, and a game can be gigabytes.
         HuskLog.log("ui", "choice: translation layer for \(urls.map(\.lastPathComponent)) -> \(TranslationLayer.root.path)")
-        TranslationLayerStore.shared.add(urls, move: true)
+        TranslationLayerStore.shared.add(urls, move: true) { appID in
+            Router.shared.showLibraryAfterImport(appID: appID)
+        }
     }
 
     /// Installed into Android -- now if it is up, otherwise as soon as it is.
