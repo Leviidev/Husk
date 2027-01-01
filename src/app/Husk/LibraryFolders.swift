@@ -136,7 +136,7 @@ enum LibraryVault {
             done(false)
             return
         }
-        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Show your hidden apps.") { ok, _ in
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: String(localized: "Show your hidden apps.")) { ok, _ in
             Task { @MainActor in done(ok) }
         }
     }
@@ -172,7 +172,7 @@ struct LibraryFolderCell: View {
                     .foregroundStyle(Console.text)
                     .lineLimit(1)
                 if !small {
-                    Text(items.count == 1 ? "1 item" : "\(items.count) items").font(.system(size: 11)).foregroundStyle(Console.textDim)
+                    Text(items.count == 1 ? String(localized: "1 item") : String(localized: "\(items.count) items")).font(.system(size: 11)).foregroundStyle(Console.textDim)
                 }
             }
         }
@@ -194,7 +194,7 @@ struct LibraryFolderRow: View {
                 .background(Console.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 Text(folder.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Console.text).lineLimit(1)
-                Text(items.count == 1 ? "1 item" : "\(items.count) items").font(.system(size: 12)).foregroundStyle(Console.textDim)
+                Text(items.count == 1 ? String(localized: "1 item") : String(localized: "\(items.count) items")).font(.system(size: 12)).foregroundStyle(Console.textDim)
             }
             Spacer(minLength: 8)
             Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Console.textDim)
@@ -216,7 +216,7 @@ struct LibraryFolderActions: View {
             organizer.setFolderHidden(folder.id, !folder.hidden)
             if !folder.hidden { onGone() }
         } label: {
-            Label(folder.hidden ? "Unhide Folder" : "Hide Folder", systemImage: folder.hidden ? "eye" : "eye.slash")
+            Label(folder.hidden ? String(localized: "Unhide Folder") : String(localized: "Hide Folder"), systemImage: folder.hidden ? "eye" : "eye.slash")
         }
         Divider()
         Button(role: .destructive) { organizer.deleteFolder(folder.id); onGone() } label: {
@@ -248,7 +248,7 @@ struct LibraryOrganizeActions: View {
             Label("Move to Folder", systemImage: "folder")
         }
         Button { organizer.setHidden(item.id, !hidden) } label: {
-            Label(hidden ? "Unhide" : "Hide", systemImage: hidden ? "eye" : "eye.slash")
+            Label(hidden ? String(localized: "Unhide") : String(localized: "Hide"), systemImage: hidden ? "eye" : "eye.slash")
         }
     }
 }
@@ -263,7 +263,7 @@ private struct FolderNaming: ViewModifier {
         content.alert(title, isPresented: Binding(get: { active && organizer.naming != nil },
                                                   set: { if !$0 { organizer.naming = nil } })) {
             TextField("Name", text: $text)
-            Button(isRename ? "Rename" : "Create") {
+            Button(isRename ? String(localized: "Rename") : String(localized: "Create")) {
                 if let n = organizer.naming { organizer.finish(n, name: text) }
                 organizer.naming = nil
             }
@@ -273,7 +273,7 @@ private struct FolderNaming: ViewModifier {
     }
 
     private var isRename: Bool { if case .rename? = organizer.naming { return true }; return false }
-    private var title: String { isRename ? "Rename Folder" : "New Folder" }
+    private var title: LocalizedStringKey { isRename ? "Rename Folder" : "New Folder" }
 }
 
 extension View {
@@ -397,7 +397,7 @@ struct HiddenAppsSheet: View {
                             .accessibilityLabel("Options for \(folder.name)")
                         }
                     }
-                    if !hiddenApps.isEmpty { group("Apps", hiddenApps) { EmptyView() } }
+                    if !hiddenApps.isEmpty { group(String(localized: "Apps"), hiddenApps) { EmptyView() } }
                 }
                 .padding(20)
             }

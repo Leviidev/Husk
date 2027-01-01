@@ -36,6 +36,27 @@ final class CrashReport: ObservableObject {
             case .diagnosed(let d): return d.title
             }
         }
+        var displayTitle: String {
+            if case .diagnosed(let diagnosis) = self { return diagnosis.displayTitle }
+            return Bundle.main.localizedString(forKey: title, value: title, table: nil)
+        }
+
+        var displayDetail: String {
+            switch self {
+            case .diagnosed(let diagnosis): return diagnosis.displayDetail
+            case .signal(let signal):
+                let names: [Int: String] = [11: String(localized: "SIGSEGV, a bad memory access"),
+                                            6: String(localized: "SIGABRT, the game or a library gave up"),
+                                            4: String(localized: "SIGILL, an instruction this device does not run"),
+                                            8: String(localized: "SIGFPE, an arithmetic error"),
+                                            12: String(localized: "SIGSYS, a system call iOS does not allow")]
+                let name = names[signal] ?? String(localized: "signal \(signal)")
+                return String(localized: "It stopped with \(name). The report has the full log of that run.")
+            case .startFailed, .unknown:
+                return Bundle.main.localizedString(forKey: detail, value: detail, table: nil)
+            }
+        }
+
         var detail: String {
             switch self {
             case .signal(let s):
@@ -186,11 +207,11 @@ struct CrashReportSheet: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 30)).foregroundStyle(.orange)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(report.cause.title).font(.title3.weight(.semibold))
+                            Text(report.cause.displayTitle).font(.title3.weight(.semibold))
                             Text(report.game).foregroundStyle(.secondary)
                         }
                     }
-                    Text(report.cause.detail).font(.callout)
+                    Text(report.cause.displayDetail).font(.callout)
 
                     if !report.excerpt.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {

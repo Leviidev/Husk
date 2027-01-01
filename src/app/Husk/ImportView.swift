@@ -57,7 +57,7 @@ struct ImportView: View {
             Image(systemName: "doc.badge.plus")
                 .font(.system(size: 34, weight: .regular))
                 .foregroundStyle(Console.textDim)
-            Text(UIDevice.current.userInterfaceIdiom == .pad ? "Drop an APK file here" : "Pick an APK from Files")
+            Text(UIDevice.current.userInterfaceIdiom == .pad ? String(localized: "Drop an APK file here") : String(localized: "Pick an APK from Files"))
                 .font(.system(size: 15)).foregroundStyle(Console.textDim)
             if UIDevice.current.userInterfaceIdiom == .pad { Text("or").font(.system(size: 13)).foregroundStyle(Console.textDim) }
             Button {
@@ -96,14 +96,14 @@ struct ImportView: View {
         }
     }
 
-    private func format(_ text: String) -> some View {
+    private func format(_ text: LocalizedStringKey) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent)
             Text(text).font(.system(size: 14)).foregroundStyle(Console.text.opacity(0.9))
         }
     }
 
-    private func source(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+    private func source(_ title: LocalizedStringKey, _ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.accent).frame(width: 24)

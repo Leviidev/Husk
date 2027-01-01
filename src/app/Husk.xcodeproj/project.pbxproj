@@ -64,6 +64,8 @@
 		305642B7B63D6DC85E36D091 /* husk-tl-nativeactivity.c in Sources */ = {isa = PBXBuildFile; fileRef = 3B72237F810FCE0EE433FA3D /* husk-tl-nativeactivity.c */; };
 		308AC941024A28652B15B3F4 /* husk-tl-res.c in Sources */ = {isa = PBXBuildFile; fileRef = 7FD8DC66414547110F0E0B0E /* husk-tl-res.c */; };
 		30B49AE8970EB8DAA79CB6FF /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = EE45B4BF74E172661592052B /* InfoPlist.strings */; };
+		C29374C426B442FA965AB341 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C29374C426B442FA965AB342 /* Localizable.strings */; };
+		C29374C426B442FA965AB343 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C29374C426B442FA965AB344 /* Localizable.strings */; };
 		316E012591DFEDF656D393B4 /* HuskDownloadsWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5AC541CFA6D712D1A5F2E66B /* HuskDownloadsWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		318AFCE2330050A6BFE8B98A /* husk-tl-flutter-codec.c in Sources */ = {isa = PBXBuildFile; fileRef = 4711462A9432487DE6DD66EF /* husk-tl-flutter-codec.c */; };
 		32CC9A7936833432BC028579 /* husk-tl-jni-godot-kotlin.c in Sources */ = {isa = PBXBuildFile; fileRef = A97BB1FF9ACFB0FB9EBD35B4 /* husk-tl-jni-godot-kotlin.c */; };
@@ -515,6 +517,8 @@
 		D91C1E7D6301EBCE06FEE0FE /* HuskMetalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HuskMetalView.swift; sourceTree = "<group>"; };
 		DBD2D0288FE27F61D125C897 /* husk-tl-dvm-gles20.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-dvm-gles20.c"; sourceTree = "<group>"; };
 		DC2F367C3774A342D33D245F /* DownloadsWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsWidget.swift; sourceTree = "<group>"; };
+		C29374C426B442FA965AB342 /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = Localizable.strings; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
+		C29374C426B442FA965AB344 /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = Localizable.strings; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		DC6A345F190285ADF810B168 /* husk-tl-dvm-sqlite.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "husk-tl-dvm-sqlite.c"; sourceTree = "<group>"; };
 		DD3AA162B82B50B7D4B5F5C4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		DF0C05A6FF02025697FBABA5 /* LibraryFolders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryFolders.swift; sourceTree = "<group>"; };
@@ -902,6 +906,8 @@
 				DD3AA162B82B50B7D4B5F5C4 /* Info.plist */,
 				842013BDA83BE54C1FAFA038 /* InfoPlist.strings */,
 				EE45B4BF74E172661592052B /* InfoPlist.strings */,
+				C29374C426B442FA965AB342 /* Localizable.strings */,
+				C29374C426B442FA965AB344 /* Localizable.strings */,
 			);
 			path = HuskDownloadsWidget;
 			sourceTree = "<group>";
@@ -1089,6 +1095,8 @@
 			files = (
 				30B49AE8970EB8DAA79CB6FF /* InfoPlist.strings in Resources */,
 				0D878FC724202189719EDC9A /* InfoPlist.strings in Resources */,
+				C29374C426B442FA965AB341 /* Localizable.strings in Resources */,
+				C29374C426B442FA965AB343 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

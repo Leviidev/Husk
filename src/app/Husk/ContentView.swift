@@ -258,7 +258,11 @@ struct ContentView: View {
             Button("Not Now", role: .cancel) { showcase.asked() }
         } message: {
             let n = showcase.updates.count
-            Text("Metadata for \(n) of your app\(n == 1 ? "" : "s") has been updated. Would you like to download the updates?")
+            if n == 1 {
+                Text("Metadata for one of your apps has been updated. Would you like to download the update?")
+            } else {
+                Text("Metadata for \(n) of your apps has been updated. Would you like to download the updates?")
+            }
         }
         // An APK shared to Husk: where does it go? While a screen opened from an icon
         // is up, that screen asks: this one's view is behind it.
@@ -577,9 +581,10 @@ struct ContentView: View {
                 HuskLog.log("jit", "refusing to start QEMU: no trap servicer is "
                                  + "answering and MAP_JIT does not execute here")
                 // Said on screen too: a Start button that silently does nothing reads as a hang (#122).
-                host.say("Android can't start without JIT",
-                         JITBootstrap.lastFailure ?? "Husk could not get executable memory. Turn JIT on again (Settings > JIT) and retry.",
-                         good: false)
+                let detail = JITBootstrap.lastFailure.map {
+                    Bundle.main.localizedString(forKey: $0, value: $0, table: nil)
+                } ?? String(localized: "Husk could not get executable memory. Turn JIT on again (Settings > JIT) and retry.")
+                host.say(String(localized: "Android can't start without JIT"), detail, good: false)
                 booting = false
                 return
             }
@@ -737,7 +742,7 @@ struct GuestScreenView: View {
                     ProgressView(value: Double(runner.bootProgress), total: 100)
                         .progressViewStyle(.linear)
                         .frame(width: 200)
-                    Text(runner.setupMessage ?? "Starting Android…")
+                    Text(runner.setupMessage ?? String(localized: "Starting Android…"))
                         .font(.caption2).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
@@ -974,8 +979,7 @@ struct ControlsSheet: View {
                     row("computermouse", "Mouse", on: false, available: false)
                 }
 
-                Text("Touch always works. A gamepad and a pointer are not wired "
-                   + "through to Android yet.")
+                Text("Touch always works. A gamepad and a pointer are not wired through to Android yet.")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.textDim)
                     .multilineTextAlignment(.center)
@@ -987,7 +991,7 @@ struct ControlsSheet: View {
         }
     }
 
-    private func row(_ icon: String, _ title: String,
+    private func row(_ icon: String, _ title: LocalizedStringKey,
                      on: Bool, available: Bool) -> some View {
         HStack(spacing: 14) {
             Image(systemName: icon)

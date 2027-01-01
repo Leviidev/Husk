@@ -221,8 +221,7 @@ struct ImportSheet: View {
                         .font(.system(size: 34, weight: .light))
                         .foregroundStyle(Color.accentColor)
                     Text("Import Files").font(.headline)
-                    Text("They go to \((destination as NSString).lastPathComponent). "
-                       + "Unmodified APKs install from here too.")
+                    Text("They go to \((destination as NSString).lastPathComponent). Unmodified APKs install from here too.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

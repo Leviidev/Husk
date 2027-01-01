@@ -36,7 +36,7 @@ struct JITCard: View {
                 Button { jit.showSetup = true } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("JIT is off").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                        Text(jit.busy ? (jit.status ?? "Turning on JIT…") : "Games need it. \(offered == .builtIn ? "StikJIT" : offered.title) turns it on.")
+                        Text(jit.busy ? (jit.status ?? String(localized: "Turning on JIT…")) : String(localized: "Games need it. \(offered == .builtIn ? "StikJIT" : offered.displayTitle) turns it on."))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -70,24 +70,22 @@ struct JITCard: View {
     private var explanation: String {
         switch offered {
         case .trollStore:
-            return "TrollStore can turn JIT on for Husk: it opens Husk and enables it, with no computer. "
-                 + "In TrollStore's Settings, URL Scheme must be on."
+            return String(localized: "TrollStore can turn JIT on for Husk: it opens Husk and enables it, with no computer. In TrollStore's Settings, URL Scheme must be on.")
         case .jailbreak:
-            return "On a jailbroken device JIT is a setting. In Dopamine, turn on Allow JIT in Apps, then open Husk again."
+            return String(localized: "On a jailbroken device JIT is a setting. In Dopamine, turn on Allow JIT in Apps, then open Husk again.")
         case .stikDebug:
-            return "StikDebug is installed, so Husk will open it to turn JIT on."
+            return String(localized: "StikDebug is installed, so Husk will open it to turn JIT on.")
         default:
-            return "StikJIT is built into Husk. You can turn JIT on right here — no computer and no other app. "
-                 + "Games and Android both need it."
+            return String(localized: "StikJIT is built into Husk. You can turn JIT on right here — no computer and no other app. Games and Android both need it.")
         }
     }
 
     private var buttonTitle: String {
         switch offered {
-        case .trollStore: return "Turn On JIT with TrollStore"
-        case .jailbreak: return "How to Allow JIT"
-        case .stikDebug: return "Turn On JIT with StikDebug"
-        default: return HuskBuiltInJIT.isAvailable ? "Turn On JIT with StikJIT" : "Turn On JIT"
+        case .trollStore: return String(localized: "Turn On JIT with TrollStore")
+        case .jailbreak: return String(localized: "How to Allow JIT")
+        case .stikDebug: return String(localized: "Turn On JIT with StikDebug")
+        default: return HuskBuiltInJIT.isAvailable ? String(localized: "Turn On JIT with StikJIT") : String(localized: "Turn On JIT")
         }
     }
 
@@ -114,7 +112,7 @@ struct JITCard: View {
                     Image(systemName: "bolt.fill").font(.title3).foregroundStyle(Color.accentColor)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(offered == .builtIn ? "StikJIT" : offered.title).font(.title3.weight(.semibold))
+                    Text(offered == .builtIn ? "StikJIT" : offered.displayTitle).font(.title3.weight(.semibold))
                     Text("Turn on JIT").font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
@@ -124,14 +122,14 @@ struct JITCard: View {
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if let why = HuskBuiltInJIT.unavailableReason {
+            if let why = HuskBuiltInJIT.displayUnavailableReason {
                 Text(why).font(.footnote).foregroundStyle(.orange)
             }
 
             if jit.busy {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text(jit.status ?? "Turning on JIT…").font(.subheadline).foregroundStyle(.secondary)
+                    Text(jit.status ?? String(localized: "Turning on JIT…")).font(.subheadline).foregroundStyle(.secondary)
                 }
             } else {
                 Button {

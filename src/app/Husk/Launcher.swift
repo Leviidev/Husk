@@ -108,9 +108,9 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .all: return "All"
-        case .games: return "Games"
-        case .apps: return "Apps"
+        case .all: return String(localized: "All")
+        case .games: return String(localized: "Games")
+        case .apps: return String(localized: "Apps")
         }
     }
 }
@@ -122,9 +122,9 @@ enum LibraryIconSize: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .list: return "List"
-        case .large: return "Large Icons"
-        case .small: return "Small Icons"
+        case .list: return String(localized: "List")
+        case .large: return String(localized: "Large Icons")
+        case .small: return String(localized: "Small Icons")
         }
     }
     var symbol: String {
@@ -149,10 +149,10 @@ enum LibraryPill: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .all: return "All"
-        case .android: return "Android"
-        case .ps4: return "PS4"
-        case .apps: return "Apps"
+        case .all: return String(localized: "All")
+        case .android: return String(localized: "Android")
+        case .ps4: return String(localized: "PS4")
+        case .apps: return String(localized: "Apps")
         }
     }
     func includes(_ i: LibraryItem) -> Bool {
@@ -641,12 +641,15 @@ private struct DownloadsNotice: View {
         if !running.isEmpty {
             let total = running.reduce(Int64(0)) { $0 + $1.total }
             let got = running.reduce(Int64(0)) { $0 + $1.received }
-            let pct = total > 0 ? " · \(Int(Double(got) / Double(total) * 100))%" : ""
-            return "\(running.count) downloading\(pct)"
+            if total > 0 {
+                let pct = Int(Double(got) / Double(total) * 100)
+                return String(localized: "\(running.count) downloading · \(pct)%")
+            }
+            return String(localized: "\(running.count) downloading")
         }
-        if downloads.jobs.contains(where: \.failed) { return "A download failed" }
-        if let release = updates.available { return "Husk \(release.version) is out" }
-        if guest.update.isSomething { return "Android update ready" }
+        if downloads.jobs.contains(where: \.failed) { return String(localized: "A download failed") }
+        if let release = updates.available { return String(localized: "Husk \(release.version) is out") }
+        if guest.update.isSomething { return String(localized: "Android update ready") }
         return nil
     }
 
@@ -685,9 +688,7 @@ private struct WelcomeCard: View {
                 Text("Add your first game")
                     .font(.system(size: 26, weight: .heavy))
                     .foregroundStyle(Console.text)
-                Text("Pick an APK or a bundle (.xapk, .apkm, .apks), or share one to Husk from Files or Safari. Games run "
-                   + "straight on your iPhone. Other apps run inside Android. PS4 games are extracted folders put in "
-                   + "Husk's PS4 Games folder.")
+                Text("Pick an APK or a bundle (.xapk, .apkm, .apks), or share one to Husk from Files or Safari. Games run straight on your iPhone. Other apps run inside Android. PS4 games are extracted folders put in Husk's PS4 Games folder.")
                     .font(.subheadline)
                     .foregroundStyle(Console.textDim)
                     .fixedSize(horizontal: false, vertical: true)
@@ -883,7 +884,7 @@ struct LibraryScreen: View {
     }
 
     /// The secret way to the hidden apps: holding a shelf's title for a second, then Face ID.
-    private func heading(_ title: String, _ count: Int) -> some View {
+    private func heading(_ title: LocalizedStringKey, _ count: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title).font(.system(size: 21, weight: .bold)).foregroundStyle(Console.text)
             Text("\(count)").font(.system(size: 15, weight: .medium)).foregroundStyle(Console.textDim)
@@ -923,7 +924,7 @@ struct LibraryScreen: View {
     }
 
     @ViewBuilder
-    private func section(_ title: String, _ items: [LibraryItem], empty: String?) -> some View {
+    private func section(_ title: LocalizedStringKey, _ items: [LibraryItem], empty: LocalizedStringKey?) -> some View {
         if !items.isEmpty || empty != nil {
             VStack(alignment: .leading, spacing: 14) {
                 heading(title, items.count)
@@ -1138,11 +1139,14 @@ private struct RemoveItemDialog: ViewModifier {
             }
     }
 
-    private var removeVerb: String { if case .app = item { return "Uninstall" }; return "Remove" }
-    private var removeTitle: String { "\(removeVerb) \(item.title)?" }
+    private var removeVerb: LocalizedStringKey { if case .app = item { return "Uninstall" }; return "Remove" }
+    private var removeTitle: String {
+        if case .app = item { return String(localized: "Uninstall \(item.title)?") }
+        return String(localized: "Remove \(item.title)?")
+    }
     private var removeMessage: String {
-        if case .app = item { return "It is uninstalled from Android, with its data." }
-        return "Its files and saved progress are deleted from Husk."
+        if case .app = item { return String(localized: "It is uninstalled from Android, with its data.") }
+        return String(localized: "Its files and saved progress are deleted from Husk.")
     }
 }
 
@@ -1205,7 +1209,7 @@ struct BusyStrip: View {
 /// A search field as the system draws one.
 struct SearchField: View {
     @Binding var text: String
-    let prompt: String
+    let prompt: LocalizedStringKey
     @FocusState private var focused: Bool
 
     var body: some View {

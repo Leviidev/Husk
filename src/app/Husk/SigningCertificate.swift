@@ -21,6 +21,13 @@ final class SigningCertificate: ObservableObject {
 
     @Published private(set) var info: Info?
     @Published var lastError: String?
+    var displayError: String? {
+        switch lastError {
+        case "That file could not be read.": return String(localized: "That file could not be read.")
+        case "There is no screen to show the file picker on.": return String(localized: "There is no screen to show the file picker on.")
+        default: return lastError
+        }
+    }
 
     private static let service = "com.husk.signing"
     private static let callbackScheme = "husk"
@@ -43,18 +50,17 @@ final class SigningCertificate: ObservableObject {
         HuskLog.log("sign", "opening .p12: \(data.count) bytes, password length \(password.count)")
         guard let opened = Self.open(data, password) else {
             lastError = fromStore
-                ? "The store's certificate could not be opened. If you have a .p12, import that with the password you set when you exported it."
+                ? String(localized: "The store's certificate could not be opened. If you have a .p12, import that with the password you set when you exported it.")
                 : (password.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                   ? "That .p12 needs a password. Enter the one you set when you exported it."
-                   : "That password did not open the .p12. Check it, or export the certificate again.")
+                   ? String(localized: "That .p12 needs a password. Enter the one you set when you exported it.")
+                   : String(localized: "That password did not open the .p12. Check it, or export the certificate again."))
             return
         }
         if let team = Self.installedTeamID, team != opened.info.teamID {
-            lastError = "This certificate belongs to team \(opened.info.teamID), but Husk was installed with team \(team). "
-                      + "Use the certificate of the Apple ID that installed Husk."
+            lastError = String(localized: "This certificate belongs to team \(opened.info.teamID), but Husk was installed with team \(team). Use the certificate of the Apple ID that installed Husk.")
             return
         }
-        guard Self.store(data, opened.password) else { lastError = "The certificate could not be saved in the Keychain."; return }
+        guard Self.store(data, opened.password) else { lastError = String(localized: "The certificate could not be saved in the Keychain."); return }
         info = opened.info
         lastError = nil
         HuskLog.log("sign", "certificate imported: team \(opened.info.teamID), expires \(opened.info.expires)")
@@ -67,7 +73,7 @@ final class SigningCertificate: ObservableObject {
               let url = URL(string: "\(store.scheme)://certificate?callback_template=\(encoded)") else { return }
         HuskLog.log("sign", "asking \(store.title) for its certificate")
         UIApplication.shared.open(url) { [weak self] ok in
-            if !ok { Task { @MainActor in self?.lastError = "\(store.title) is not installed, or did not answer." } }
+            if !ok { Task { @MainActor in self?.lastError = String(localized: "\(store.title) is not installed, or did not answer.") } }
         }
     }
 
@@ -84,7 +90,7 @@ final class SigningCertificate: ObservableObject {
             return s
         }
         guard let cert = value("cert"), let data = Self.p12(fromBase64: cert), data.count > 32 else {
-            lastError = "The store's answer had no certificate in it."
+            lastError = String(localized: "The store's answer had no certificate in it.")
             return true
         }
         var password = value("password") ?? value("pass") ?? ""

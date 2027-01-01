@@ -33,6 +33,10 @@ enum HuskAppIcon: String, CaseIterable, Identifiable {
         }
     }
 
+    var displayTitle: String {
+        Bundle.main.localizedString(forKey: title, value: title, table: nil)
+    }
+
     var detail: String {
         self == .automatic
             ? "Follows the system: light, dark and tinted."

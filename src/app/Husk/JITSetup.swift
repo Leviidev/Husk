@@ -23,6 +23,10 @@ enum JITMethod: String, CaseIterable, Identifiable {
         case .builtIn: return "Built-in StikJIT"
         }
     }
+
+    var displayTitle: String {
+        Bundle.main.localizedString(forKey: title, value: title, table: nil)
+    }
 }
 
 /// Where Built-in StikJIT's pairing file came from.
@@ -102,14 +106,15 @@ final class JITCoordinator: ObservableObject {
             }
         }
 
-        var message: String {
+        var rawMessage: String {
             switch self {
-            case .vpn:
-                return "Husk couldn't reach this device. Connect LocalDevVPN, then try again."
-            case .pairing:
-                return "This device closed the connection, which usually means it no longer accepts "
-                     + "Husk's pairing. Pair again, and check that LocalDevVPN is connected."
+            case .vpn: return "Husk couldn't reach this device. Connect LocalDevVPN, then try again."
+            case .pairing: return "This device closed the connection, which usually means it no longer accepts Husk's pairing. Pair again, and check that LocalDevVPN is connected."
             }
+        }
+
+        var message: String {
+            Bundle.main.localizedString(forKey: rawMessage, value: rawMessage, table: nil)
         }
     }
 
@@ -146,10 +151,10 @@ final class JITCoordinator: ObservableObject {
 
     var automaticDescription: String {
         switch resolvedMethod {
-        case .stikDebug: return "StikDebug is installed, so Husk will open it."
-        case .trollStore: return "TrollStore is installed, so Husk will ask it to enable JIT."
-        case .jailbreak: return "This device is jailbroken, so JIT comes from the jailbreak's Allow JIT in Apps setting."
-        default: return "StikDebug, TrollStore and a jailbreak were not found, so Husk will use its built-in helper."
+        case .stikDebug: return String(localized: "StikDebug is installed, so Husk will open it.")
+        case .trollStore: return String(localized: "TrollStore is installed, so Husk will ask it to enable JIT.")
+        case .jailbreak: return String(localized: "This device is jailbroken, so JIT comes from the jailbreak's Allow JIT in Apps setting.")
+        default: return String(localized: "StikDebug, TrollStore and a jailbreak were not found, so Husk will use its built-in helper.")
         }
     }
 
@@ -199,7 +204,7 @@ final class JITCoordinator: ObservableObject {
         error = nil
         connectionProblem = nil
         if JITBootstrap.android17Running {
-            error = "Android 17 is using the memory JIT needs. Close Husk and open it again to turn JIT on."
+            error = String(localized: "Android 17 is using the memory JIT needs. Close Husk and open it again to turn JIT on.")
             showSetup = true
             return
         }
@@ -215,19 +220,19 @@ final class JITCoordinator: ObservableObject {
             } else if JITBootstrap.requestTrollStoreAttach() {
                 awaitTrollStore()
             } else {
-                error = "StikDebug is not installed. Install it, or set up Built-in StikJIT."
+                error = String(localized: "StikDebug is not installed. Install it, or set up Built-in StikJIT.")
                 showSetup = true
             }
         case .trollStore:
             if JITBootstrap.requestTrollStoreAttach() {
                 awaitTrollStore()
             } else {
-                error = "TrollStore could not be opened. Install Husk through TrollStore, or choose another method."
+                error = String(localized: "TrollStore could not be opened. Install Husk through TrollStore, or choose another method.")
                 showSetup = true
             }
         case .jailbreak:
             // Nothing to ask: a jailbreak marks an app as debugged as it opens, if it has been told to. Say what to turn on.
-            error = "Turn on Allow JIT in Apps in Dopamine's settings, then open Husk again."
+            error = String(localized: "Turn on Allow JIT in Apps in Dopamine's settings, then open Husk again.")
             showSetup = true
         case .builtIn:
             guard HuskBuiltInJIT.isAvailable, hasPairing else {
@@ -244,20 +249,19 @@ final class JITCoordinator: ObservableObject {
     /// it never comes -- TrollStore only answers enable-jit once its URL Scheme setting is on.
     private func awaitTrollStore() {
         busy = true
-        status = "Waiting for TrollStore to enable JIT…"
+        status = String(localized: "Waiting for TrollStore to enable JIT…")
         log("waiting for TrollStore's attach")
         _ = Self.waitForDebugger(timeout: 60) { [weak self] attached in
             guard let self else { return }
             busy = false
             if attached {
-                status = "JIT is on."
+                status = String(localized: "JIT is on.")
                 error = nil
                 attachGeneration += 1
                 log("TrollStore enabled JIT")
             } else {
                 status = nil
-                error = "TrollStore did not enable JIT. In TrollStore's Settings turn on URL Scheme, and make sure Husk was "
-                      + "installed through TrollStore (or is signed with get-task-allow)."
+                error = String(localized: "TrollStore did not enable JIT. In TrollStore's Settings turn on URL Scheme, and make sure Husk was installed through TrollStore (or is signed with get-task-allow).")
                 log("TrollStore did not enable JIT within a minute")
                 showSetup = true
             }
@@ -268,19 +272,19 @@ final class JITCoordinator: ObservableObject {
     /// so watch CS_DEBUGGED the same way awaitTrollStore does.
     private func awaitStikDebug() {
         busy = true
-        status = "Waiting for StikDebug to attach…"
+        status = String(localized: "Waiting for StikDebug to attach…")
         log("waiting for StikDebug's attach")
         _ = Self.waitForDebugger(timeout: 60) { [weak self] attached in
             guard let self else { return }
             busy = false
             if attached {
-                status = "JIT is on."
+                status = String(localized: "JIT is on.")
                 error = nil
                 attachGeneration += 1
                 log("StikDebug attached")
             } else {
                 status = nil
-                error = "StikDebug did not attach within a minute. Make sure it's installed and try again."
+                error = String(localized: "StikDebug did not attach within a minute. Make sure it's installed and try again.")
                 log("StikDebug did not attach within a minute")
                 showSetup = true
             }
@@ -294,11 +298,11 @@ final class JITCoordinator: ObservableObject {
             refreshPairingStatus()
             method = .builtIn
             prepared = false
-            status = "Pairing file imported."
+            status = String(localized: "Pairing file imported.")
             error = nil
             log("pairing file imported")
         } catch {
-            self.error = error.localizedDescription
+            self.error = Self.displayHelperError(error)
         }
     }
 
@@ -308,7 +312,7 @@ final class JITCoordinator: ObservableObject {
         refreshPairingStatus()
         method = .builtIn
         prepared = false
-        status = "Paired on this device."
+        status = String(localized: "Paired on this device.")
         error = nil
     }
 
@@ -318,7 +322,7 @@ final class JITCoordinator: ObservableObject {
         busy = true
         error = nil
         connectionProblem = nil
-        status = "Checking LocalDevVPN and the Developer Disk Image…"
+        status = String(localized: "Checking LocalDevVPN and the Developer Disk Image…")
         RemotePairingPortDiscovery.resolve { port in
             HuskBuiltInJIT.send(.prepare(pairingData: pairing, rsdPort: port)) { [weak self] result in
                 guard let self else { return }
@@ -327,13 +331,13 @@ final class JITCoordinator: ObservableObject {
                 case .success(let response):
                     txmPresent = response.txmPresent
                     prepared = response.success
-                    status = response.success ? response.message : nil
+                    status = response.success ? Self.displayHelperReply(response.message) : nil
                     error = response.success ? nil : helperFailure(response.message)
                     log("setup check \(response.success ? "passed" : "failed"): \(response.message)")
                 case .failure(let failure):
                     prepared = false
                     status = nil
-                    error = failure.localizedDescription
+                    error = Self.displayHelperError(failure)
                 }
             }
         }
@@ -342,18 +346,18 @@ final class JITCoordinator: ObservableObject {
     func enableBuiltIn() {
         guard let pairing = builtInPairing() else { return }
         guard let script = JITBootstrap.scriptBase64 else {
-            error = "Husk's JIT script is missing from this installation. Reinstall Husk."
+            error = String(localized: "Husk's JIT script is missing from this installation. Reinstall Husk.")
             return
         }
 
         busy = true
         error = nil
         connectionProblem = nil
-        status = "Starting Husk's JIT helper…"
+        status = String(localized: "Starting Husk's JIT helper…")
         log("enabling JIT with the built-in helper")
         var readiness: Timer?
         var finished = false
-        let finish: (String?) -> Void = { [weak self] failure in
+        let finish: (String?, String?) -> Void = { [weak self] failure, rawFailure in
             guard let self, !finished else { return }
             finished = true
             readiness?.invalidate()
@@ -361,10 +365,10 @@ final class JITCoordinator: ObservableObject {
             if let failure {
                 status = nil
                 error = failure
-                log("built-in JIT failed: \(failure)")
+                log("built-in JIT failed: \(rawFailure ?? failure)")
                 showSetup = true
             } else {
-                status = "JIT is on."
+                status = String(localized: "JIT is on.")
                 error = nil
                 log("built-in helper attached")
                 // Claim the region here, while the helper is still attached.
@@ -380,10 +384,10 @@ final class JITCoordinator: ObservableObject {
             HuskBuiltInJIT.send(
                 .enable(targetPID: getpid(), pairingData: pairing, scriptBase64: script, rsdPort: port),
                 started: { [weak self] in
-                    self?.status = "Waiting for the helper to attach…"
+                    self?.status = String(localized: "Waiting for the helper to attach…")
                     readiness = Self.waitForDebugger { attached in
-                        finish(attached ? nil : "The helper did not attach within 90 seconds. "
-                                              + "Check that LocalDevVPN is connected, then try again.")
+                        let timeout = "The helper did not attach within 90 seconds. Check that LocalDevVPN is connected, then try again."
+                        finish(attached ? nil : Bundle.main.localizedString(forKey: timeout, value: timeout, table: nil), attached ? nil : timeout)
                     }
                 },
                 completion: { [weak self] result in
@@ -393,10 +397,15 @@ final class JITCoordinator: ObservableObject {
                         self?.txmPresent = response.txmPresent
                         HuskLog.log("jit", "helper: \(response.message)")
                         if !response.success {
-                            finish(self?.helperFailure(response.message) ?? response.message)
+                            if let self {
+                                let display = self.helperFailure(response.message)
+                                finish(display, self.connectionProblem?.rawMessage ?? response.message)
+                            } else {
+                                finish(response.message, response.message)
+                            }
                         }
                     case .failure(let failure):
-                        finish(failure.localizedDescription)
+                        finish(Self.displayHelperError(failure), failure.localizedDescription)
                     }
                 })
         }
@@ -405,39 +414,97 @@ final class JITCoordinator: ObservableObject {
     func resetDDI() {
         busy = true
         error = nil
-        status = "Resetting the Developer Disk Image cache…"
+        status = String(localized: "Resetting the Developer Disk Image cache…")
         HuskBuiltInJIT.send(.resetDDI) { [weak self] result in
             guard let self else { return }
             busy = false
             prepared = false
             switch result {
             case .success(let response):
-                status = response.success ? response.message : nil
-                error = response.success ? nil : response.message
+                status = response.success ? Self.displayHelperReply(response.message) : nil
+                error = response.success ? nil : Self.displayHelperReply(response.message)
             case .failure(let failure):
                 status = nil
-                error = failure.localizedDescription
+                error = Self.displayHelperError(failure)
             }
         }
     }
 
     private func builtInPairing() -> Data? {
-        if let reason = HuskBuiltInJIT.unavailableReason {
+        if let reason = HuskBuiltInJIT.displayUnavailableReason {
             error = reason
             return nil
         }
         guard let pairing = try? JITPairingFileStore.data() else {
-            error = "Pair this device or import its pairing file first."
+            error = String(localized: "Pair this device or import its pairing file first.")
             return nil
         }
         return pairing
+    }
+
+    private static func displayHelperError(_ error: Error) -> String {
+        let ns = error as NSError
+        let raw = ns.localizedDescription
+        if ns.domain == "HuskJIT", ns.code == 10 {
+            return Bundle.main.localizedString(forKey: raw, value: raw, table: nil)
+        }
+        guard ns.domain == "HuskBuiltInJIT" else { return raw }
+        switch ns.code {
+        case 1: return Bundle.main.localizedString(forKey: raw, value: raw, table: nil)
+        case 2:
+            let prefix = "Husk's JIT helper ("
+            let suffix = " Reinstall Husk."
+            if raw.hasPrefix(prefix), raw.hasSuffix(suffix) {
+                let fields = raw.dropFirst(prefix.count).dropLast(suffix.count)
+                if let separator = fields.range(of: ") could not be found: ") {
+                    let identifier = String(fields[..<separator.lowerBound])
+                    let reason = String(fields[separator.upperBound...])
+                    return String(localized: "Husk's JIT helper (\(identifier)) could not be found: \(reason) Reinstall Husk.")
+                }
+            }
+            return Bundle.main.localizedString(forKey: raw, value: raw, table: nil)
+        case 3: return Bundle.main.localizedString(forKey: "iOS did not provide the extension API Husk's JIT helper needs.", value: raw, table: nil)
+        case 4: return Bundle.main.localizedString(forKey: "The request for Husk's JIT helper could not be encoded.", value: raw, table: nil)
+        case 6: return Bundle.main.localizedString(forKey: "Husk's JIT helper stopped unexpectedly. Try again.", value: raw, table: nil)
+        case 7: return Bundle.main.localizedString(forKey: "Husk's JIT helper did not start. Reinstall Husk, and keep its app extensions if your sideloader asks.", value: raw, table: nil)
+        case 8: return Bundle.main.localizedString(forKey: "Husk's JIT helper finished without an answer.", value: raw, table: nil)
+        case 5:
+            let prefix = "Husk's JIT helper stopped: "
+            guard raw.hasPrefix(prefix) else { return raw }
+            let suffix = String(raw.dropFirst(prefix.count))
+            let reason = suffix == "the request was cancelled" ? String(localized: "the request was cancelled") : suffix
+            return String(localized: "Husk's JIT helper stopped: \(reason)")
+        default: return raw
+        }
+    }
+
+    /// Translate only exact messages owned by Husk, retaining any protocol diagnostic suffix.
+    private static func displayHelperReply(_ raw: String) -> String {
+        let end = [" [no advertised port from the app; scanning ", " [port scan:"]
+            .compactMap { raw.range(of: $0)?.lowerBound }.min() ?? raw.endIndex
+        let message = String(raw[..<end])
+        switch message {
+        case "Developer Disk Image cache reset.":
+            return String(localized: "Developer Disk Image cache reset.") + String(raw[end...])
+        case "The pairing file was not provided.":
+            return String(localized: "The pairing file was not provided.") + String(raw[end...])
+        case "LocalDevVPN is reachable and the Developer Disk Image is ready.":
+            return String(localized: "LocalDevVPN is reachable and the Developer Disk Image is ready.") + String(raw[end...])
+        case "StikJIT returned an unknown preparation state.":
+            return String(localized: "StikJIT returned an unknown preparation state.") + String(raw[end...])
+        case "The target process or Husk's JIT script was not provided.":
+            return String(localized: "The target process or Husk's JIT script was not provided.") + String(raw[end...])
+        case "Husk's JIT helper received no request.":
+            return String(localized: "Husk's JIT helper received no request.") + String(raw[end...])
+        default: return raw
+        }
     }
 
     /// The helper's failure as shown: a connection problem gets its plain
     /// explanation (the helper's own message is already in the log).
     private func helperFailure(_ message: String) -> String {
         connectionProblem = ConnectionProblem(helperMessage: message)
-        return connectionProblem?.message ?? message
+        return connectionProblem?.message ?? Self.displayHelperReply(message)
     }
 
     /// Polls CS_DEBUGGED until it is set or `timeout` passes.
@@ -466,7 +533,7 @@ enum LocalDevVPN {
     static let connect = URL(string: "localdevvpn://enable?scheme=husk")!
 
     static var isInstalled: Bool { UIApplication.shared.canOpenURL(URL(string: "localdevvpn://")!) }
-    static var actionTitle: String { isInstalled ? "Connect LocalDevVPN" : "Get LocalDevVPN" }
+    static var actionTitle: String { isInstalled ? String(localized: "Connect LocalDevVPN") : String(localized: "Get LocalDevVPN") }
 
     @MainActor static func open() {
         let installed = isInstalled

@@ -117,7 +117,7 @@ final class QemuRunner: ObservableObject {
     /// init are over in seconds, and the long tail is app compilation after
     /// bootanim exits. Evenly spaced numbers would race to 90% and then sit
     /// there, which is the specific thing progress bars are distrusted for.
-    nonisolated(unsafe) static let bootMilestones: [(String, String, Int)] = [
+    nonisolated(unsafe) static let bootMilestones: [(String, String.LocalizationValue, Int)] = [
         ("Linux version",                 "Starting the Linux kernel",           5),
         ("init: init first stage started","Android init, first stage",           10),
         ("init: init second stage started","Android init, second stage",         15),
@@ -1988,8 +1988,8 @@ final class QemuRunner: ObservableObject {
                             Task { @MainActor in
                                 let r = QemuRunner.shared
                                 if percent > r.bootProgress { r.bootProgress = percent }
-                                r.setupMessage =
-                                    "\(r.bootProgress)%  ·  \(milestone)  ·  \(stamp) elapsed"
+                                let label = String(localized: milestone)
+                                r.setupMessage = String(localized: "\(r.bootProgress)%  ·  \(label)  ·  \(stamp) elapsed")
                             }
                             break
                         }

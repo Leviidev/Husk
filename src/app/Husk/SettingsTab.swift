@@ -77,8 +77,7 @@ struct SettingsTab: View {
                 } header: {
                     Text("Multitasking")
                 } footer: {
-                    Text("Apps and games open in a window you can move, resize and minimise to a dock, like LiveContainer's multitasking. "
-                       + "Each app can override this in its own settings.")
+                    Text("Apps and games open in a window you can move, resize and minimise to a dock, like LiveContainer's multitasking. Each app can override this in its own settings.")
                 }
 
                 Section {
@@ -105,8 +104,7 @@ struct SettingsTab: View {
                 } header: {
                     Text("Compatibility")
                 } footer: {
-                    Text("Game pages and the Store show how each app runs for everyone, from itslevii.dev. Your reports go there "
-                       + "with your device, iOS version, Husk build and JIT method.")
+                    Text("Game pages and the Store show how each app runs for everyone, from itslevii.dev. Your reports go there with your device, iOS version, Husk build and JIT method.")
                 }
 
                 Section {
@@ -141,9 +139,9 @@ struct SettingsTab: View {
                 if account.signedIn { AccountAvatar(size: 60) } else { HuskMark(size: 60) }
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(account.signedIn ? (account.user?.displayName ?? "Husk Account") : "Sign In")
+                Text(account.signedIn ? (account.user?.displayName ?? String(localized: "Husk Account")) : String(localized: "Sign In"))
                     .font(.title3.weight(.semibold))
-                Text(account.signedIn ? "@" + (account.user?.username ?? "") : "Profile, playtime and achievements")
+                Text(account.signedIn ? "@" + (account.user?.username ?? "") : String(localized: "Profile, playtime and achievements"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -211,7 +209,7 @@ struct SettingsTab: View {
     }
 
     private func row<D: View>(_ destination: D, _ icon: String, _ tint: Color,
-                              _ title: String, _ subtitle: String? = nil, detail: String? = nil) -> some View {
+                              _ title: LocalizedStringKey, _ subtitle: LocalizedStringKey? = nil, detail: String? = nil) -> some View {
         NavigationLink { destination } label: {
             HStack {
                 rowLabel(icon, tint, title, subtitle)
@@ -223,7 +221,7 @@ struct SettingsTab: View {
         }
     }
 
-    private func rowLabel(_ icon: String, _ tint: Color, _ title: String, _ subtitle: String?) -> some View {
+    private func rowLabel(_ icon: String, _ tint: Color, _ title: LocalizedStringKey, _ subtitle: LocalizedStringKey?) -> some View {
         Label {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
@@ -269,8 +267,7 @@ struct LibrarySettings: View {
                           value: "\(host.packages.filter { $0.iconPath != nil }.count)",
                           mono: false)
             } footer: {
-                Text("The list is written to disk, so it is on screen before Android "
-                   + "has finished starting.")
+                Text("The list is written to disk, so it is on screen before Android has finished starting.")
             }
 
             Section {
@@ -292,9 +289,7 @@ struct LibrarySettings: View {
                 }
                 .disabled(working || !host.isReady)
             } footer: {
-                Text("Names and icons come from Android's own launcher, which keeps "
-                   + "the version it draws. Re-fetching throws away Husk's copies and "
-                   + "asks again.")
+                Text("Names and icons come from Android's own launcher, which keeps the version it draws. Re-fetching throws away Husk's copies and asks again.")
             }
         }
         .huskForm()
@@ -367,8 +362,7 @@ struct FontSettings: View {
             } header: {
                 Text("Chinese, Japanese and Korean")
             } footer: {
-                Text("Noto Sans CJK, the font Android uses for these languages. Games and apps that draw their own text (Unity, Flutter, "
-                   + "cocos2d-x) show empty boxes for these characters without it. Takes effect the next time an app opens.")
+                Text("Noto Sans CJK, the font Android uses for these languages. Games and apps that draw their own text (Unity, Flutter, cocos2d-x) show empty boxes for these characters without it. Takes effect the next time an app opens.")
             }
         }
         .huskForm()
@@ -399,9 +393,9 @@ struct PerformanceSettings: View {
     @State private var soundDevice =
         UserDefaults.standard.object(forKey: "husk.soundDevice") as? Bool ?? true
 
-    private func entitlementRow(_ title: String, _ name: String) -> some View {
+    private func entitlementRow(_ title: LocalizedStringKey, _ name: String) -> some View {
         let on = huskHasEntitlement(name)
-        return LabeledContent(title, value: on == nil ? "Unknown" : on! ? "On" : "Off")
+        return LabeledContent(title, value: on.map { $0 ? String(localized: "On") : String(localized: "Off") } ?? String(localized: "Unknown"))
     }
 
     var body: some View {
@@ -428,11 +422,9 @@ struct PerformanceSettings: View {
             } header: {
                 Text("Renderer")
             } footer: {
-                Text(gpuMode
-                     ? "Android draws on the real GPU through Metal — about four times "
-                     + "the frame rate. This is the default."
-                     : "Every pixel is drawn by the emulated CPU. Much slower, and only "
-                     + "worth choosing if the GPU misbehaves.")
+                (gpuMode
+                     ? Text("Android draws on the real GPU through Metal — about four times the frame rate. This is the default.")
+                     : Text("Every pixel is drawn by the emulated CPU. Much slower, and only worth choosing if the GPU misbehaves."))
             }
 
             Section {
@@ -465,10 +457,7 @@ struct PerformanceSettings: View {
             } header: {
                 Text("Sound")
             } footer: {
-                Text("Adds a sound device. While it is attached Android cannot be "
-                   + "saved — QEMU refuses to snapshot a machine with one — so every "
-                   + "launch boots from cold. Turning it on or off costs a cold boot "
-                   + "either way.")
+                Text("Adds a sound device. While it is attached Android cannot be saved — QEMU refuses to snapshot a machine with one — so every launch boots from cold. Turning it on or off costs a cold boot either way.")
             }
         }
         .huskForm()
@@ -524,14 +513,11 @@ struct InputSettings: View {
             } header: {
                 Text("Screen")
             } footer: {
-                Text(customRes
-                     ? "A custom resolution sets the shape itself, so this does nothing "
-                     + "while it is on. Type a wide size for landscape."
-                     : "Android cannot reshape a screen once it is running, so a "
-                     + "landscape game on a portrait screen gets letterboxed into a "
-                     + "band and looks tiny. Creating it landscape is the only way it "
-                     + "can fill it — portrait apps are letterboxed instead. Costs one "
-                     + "cold boot.")
+                if customRes {
+                    Text("A custom resolution sets the shape itself, so this does nothing while it is on. Type a wide size for landscape.")
+                } else {
+                    Text("Android cannot reshape a screen once it is running, so a landscape game on a portrait screen gets letterboxed into a band and looks tiny. Creating it landscape is the only way it can fill it — portrait apps are letterboxed instead. Costs one cold boot.")
+                }
             }
 
             Section {
@@ -593,18 +579,11 @@ struct InputSettings: View {
             } header: {
                 Text("Resolution")
             } footer: {
-                Text("The panel is built when the machine starts, so a change costs "
-                   + "one cold boot, and the next save replaces the machine saved at "
-                   + "the old size — changing back costs another. Sizes are rounded "
-                   + "to a multiple of eight. Bigger is slower: every pixel is drawn "
-                   + "by an emulated phone. Android's density does not change with "
-                   + "the panel, so a larger one shows more rather than bigger.")
+                Text("The panel is built when the machine starts, so a change costs one cold boot, and the next save replaces the machine saved at the old size — changing back costs another. Sizes are rounded to a multiple of eight. Bigger is slower: every pixel is drawn by an emulated phone. Android's density does not change with the panel, so a larger one shows more rather than bigger.")
             }
 
             Section {
-                Text("Touch is always on. The keyboard and the rotate control are "
-                   + "in the pill at the bottom of the guest's screen; a gamepad "
-                   + "and a pointer are not wired through yet.")
+                Text("Touch is always on. The keyboard and the rotate control are in the pill at the bottom of the guest's screen; a gamepad and a pointer are not wired through yet.")
                     .font(.footnote).foregroundStyle(.secondary)
             } header: {
                 Text("Controls")
@@ -617,7 +596,7 @@ struct InputSettings: View {
     /// The panel the guest actually has, which only means anything while there
     /// is a guest: the stored value is last launch's until one starts.
     private var running: String {
-        guard QemuRunner.shared.isRunning else { return "not started" }
+        guard QemuRunner.shared.isRunning else { return String(localized: "not started") }
         return "\(QemuRunner.lastGuestRes.w) × \(QemuRunner.lastGuestRes.h)"
     }
 
@@ -647,18 +626,15 @@ struct NetworkSettings: View {
                         UserDefaults.standard.set(v, forKey: "husk.keepNetwork")
                     }
             } footer: {
-                Text(keepNetwork
-                     ? "Saving closes apps but leaves Android's framework running, so "
-                     + "the network still works after a restore."
-                     : "Saving stops the framework too. Clears every GPU resource, "
-                     + "which is steadier — but the network may not come back until a "
-                     + "cold boot.")
+                if keepNetwork {
+                    Text("Saving closes apps but leaves Android's framework running, so the network still works after a restore.")
+                } else {
+                    Text("Saving stops the framework too. Clears every GPU resource, which is steadier — but the network may not come back until a cold boot.")
+                }
             }
 
             Section {
-                Text("Android reaches the internet through a virtual ethernet card "
-                   + "on QEMU's own network. Nothing on your phone's network can see "
-                   + "the guest, and the guest cannot see it.")
+                Text("Android reaches the internet through a virtual ethernet card on QEMU's own network. Nothing on your phone's network can see the guest, and the guest cannot see it.")
                     .font(.footnote).foregroundStyle(.secondary)
             } header: {
                 Text("How it connects")
@@ -700,7 +676,7 @@ struct JITLessSettings: View {
                             .font(.caption).foregroundStyle(.orange)
                     }
                 } else {
-                    DetailRow(label: "Certificate", value: "not imported", mono: false)
+                    DetailRow(label: "Certificate", value: String(localized: "not imported"), mono: false)
                 }
                 ForEach(SigningCertificate.Store.allCases) { store in
                     Button {
@@ -720,7 +696,7 @@ struct JITLessSettings: View {
                 if certificate.info != nil {
                     Button(role: .destructive) { certificate.remove() } label: { Label("Remove Certificate", systemImage: "trash") }
                 }
-                if let why = certificate.lastError {
+                if let why = certificate.displayError {
                     Text(why).font(.caption).foregroundStyle(.orange)
                 }
             } header: {
@@ -768,9 +744,9 @@ struct JITSettings: View {
 
     private var pairingLabel: String {
         switch jit.pairingSource {
-        case .onDevice: return "paired on this device"
-        case .imported: return "file imported"
-        case nil: return "not set up"
+        case .onDevice: return String(localized: "paired on this device")
+        case .imported: return String(localized: "file imported")
+        case nil: return String(localized: "not set up")
         }
     }
 
@@ -784,17 +760,17 @@ struct JITSettings: View {
 
             Section {
                 Picker("Method", selection: $jit.method) {
-                    ForEach(JITMethod.allCases) { Text($0.title).tag($0) }
+                    ForEach(JITMethod.allCases) { Text($0.displayTitle).tag($0) }
                 }
                 DetailRow(label: "StikDebug",
-                          value: JITBootstrap.isStikDebugInstalled ? "installed" : "not found", mono: false)
+                          value: JITBootstrap.isStikDebugInstalled ? String(localized: "installed") : String(localized: "not found"), mono: false)
                 DetailRow(label: "TrollStore",
-                          value: JITBootstrap.isTrollStoreInstalled ? "installed" : "not found", mono: false)
+                          value: JITBootstrap.isTrollStoreInstalled ? String(localized: "installed") : String(localized: "not found"), mono: false)
                 DetailRow(label: "Installed with TrollStore",
-                          value: JITBootstrap.isInstalledWithTrollStore ? "yes" : "no", mono: false)
+                          value: JITBootstrap.isInstalledWithTrollStore ? String(localized: "yes") : String(localized: "no"), mono: false)
                 DetailRow(label: "Jailbreak",
-                          value: JITBootstrap.debuggedAtLaunch ? "JIT allowed for apps"
-                               : JITBootstrap.isJailbroken ? "found" : "not found", mono: false)
+                          value: JITBootstrap.debuggedAtLaunch ? String(localized: "JIT allowed for apps")
+                               : JITBootstrap.isJailbroken ? String(localized: "found") : String(localized: "not found"), mono: false)
                 DetailRow(label: "Built-in pairing", value: pairingLabel, mono: false)
                 Button {
                     jit.showSetup = true
@@ -805,48 +781,46 @@ struct JITSettings: View {
                 Text("Other Ways to Turn On JIT")
             } footer: {
                 Text(jit.method == .automatic
-                     ? jit.automaticDescription + " Built-in StikJIT needs iOS 26, LocalDevVPN, and a "
-                       + "pairing file, which Husk can make itself on iOS 27."
-                     : HuskBuiltInJIT.unavailableReason ?? "Built-in StikJIT needs LocalDevVPN and a pairing "
-                       + "file, which Husk can make itself on iOS 27.")
+                     ? String(localized: "\(jit.automaticDescription) Built-in StikJIT needs iOS 26, LocalDevVPN, and a pairing file, which Husk can make itself on iOS 27.")
+                     : HuskBuiltInJIT.displayUnavailableReason ?? String(localized: "Built-in StikJIT needs LocalDevVPN and a pairing file, which Husk can make itself on iOS 27."))
             }
 
             Section {
                 DetailRow(label: "Debugger",
-                          value: JITBootstrap.isDebuggerAttached ? "attached" : "not attached",
+                          value: JITBootstrap.isDebuggerAttached ? String(localized: "attached") : String(localized: "not attached"),
                           mono: false)
                 DetailRow(label: "Executable memory",
-                          value: JITBootstrap.isLive ? "granted" : "not claimed", mono: false)
+                          value: JITBootstrap.isLive ? String(localized: "granted") : String(localized: "not claimed"), mono: false)
                 // The two routes, named separately. Either one is enough, and
                 // when someone reports "JIT does not work" these two rows are
                 // the whole diagnosis.
                 DetailRow(label: "Trap servicer",
-                          value: husk_ios_jit_self_route() != nil ? "not needed"
-                               : JITBootstrap.prewarmed ? "answering" : "not answering",
+                          value: husk_ios_jit_self_route() != nil ? String(localized: "not needed")
+                               : JITBootstrap.prewarmed ? String(localized: "answering") : String(localized: "not answering"),
                           mono: false)
                 if let route = husk_ios_jit_self_route() {
                     DetailRow(label: "Made by Husk",
-                              value: String(cString: route) == "MAP_JIT" ? "MAP_JIT (dynamic-codesigning)" : "plain memory (debugged or jailbroken)",
+                              value: String(cString: route) == "MAP_JIT" ? "MAP_JIT (dynamic-codesigning)" : String(localized: "plain memory (debugged or jailbroken)"),
                               mono: false)
                 }
                 // Cached answer only: running the probe from a view body
                 // could freeze the app (see JITBootstrap.mapJITWorks).
                 DetailRow(label: "MAP_JIT",
-                          value: JITBootstrap.deviceEnforcesTXM ? "not used (TXM)"
-                               : JITBootstrap.mapJITResult.map { $0 ? "executes" : "refused" }
-                                 ?? "not tested",
+                          value: JITBootstrap.deviceEnforcesTXM ? String(localized: "not used (TXM)")
+                               : JITBootstrap.mapJITResult.map { $0 ? String(localized: "executes") : String(localized: "refused") }
+                                 ?? String(localized: "not tested"),
                           mono: false)
                 DetailRow(label: "Debugger after setup",
-                          value: JITBootstrap.detached ? "detached" : "attached",
+                          value: JITBootstrap.detached ? String(localized: "detached") : String(localized: "attached"),
                           mono: false)
                 if let why = JITBootstrap.lastFailure {
-                    Text(why).font(.caption).foregroundStyle(.orange)
+                    Text(Bundle.main.localizedString(forKey: why, value: why, table: nil)).font(.caption).foregroundStyle(.orange)
                 }
                 if !JITBootstrap.ready {
                     Button {
                         jit.enable()
                     } label: {
-                        Label("Enable JIT with \(jit.resolvedMethod.title)", systemImage: "bolt.fill")
+                        Label("Enable JIT with \(jit.resolvedMethod.displayTitle)", systemImage: "bolt.fill")
                     }
                     .disabled(jit.busy)
                     Button {
@@ -858,12 +832,7 @@ struct JITSettings: View {
             } header: {
                 Text("JIT")
             } footer: {
-                Text("Husk needs memory it can write and then execute, which on iOS "
-                   + "takes an attached debugger. There are two ways to get it: a "
-                   + "debugger that services trap requests, or a MAP_JIT mapping, "
-                   + "which the kernel allows any debugged process. Either one is "
-                   + "enough — which is available depends on the device and the iOS "
-                   + "version, so Husk tests both rather than assuming.")
+                Text("Husk needs memory it can write and then execute, which on iOS takes an attached debugger. There are two ways to get it: a debugger that services trap requests, or a MAP_JIT mapping, which the kernel allows any debugged process. Either one is enough — which is available depends on the device and the iOS version, so Husk tests both rather than assuming.")
             }
 
             if JITBootstrap.isInstalledWithTrollStore {
@@ -879,9 +848,8 @@ struct JITSettings: View {
                     .disabled(!HuskBuiltInJIT.isAvailable)
             } footer: {
                 Text(HuskBuiltInJIT.isAvailable
-                     ? "Each time Husk opens without JIT, it asks the built-in StikJIT to turn it on, so games are ready "
-                       + "without a tap. Needs StikJIT set up once (paired) first."
-                     : "Needs the built-in StikJIT, which is available on iOS 26 and later.")
+                     ? String(localized: "Each time Husk opens without JIT, it asks the built-in StikJIT to turn it on, so games are ready without a tap. Needs StikJIT set up once (paired) first.")
+                     : String(localized: "Needs the built-in StikJIT, which is available on iOS 26 and later."))
             }
 
             Section {
@@ -897,17 +865,11 @@ struct JITSettings: View {
                 Toggle("Keep debugger attached", isOn: $keepAttached)
                     .onChange(of: keepAttached) { v in JITBootstrap.keepDebuggerAttached = v }
             } footer: {
-                Text("Off by default. Husk detaches StikDebug as soon as the "
-                   + "JIT region is held, because a debugger that iOS has suspended "
-                   + "stops the whole app the next time it is needed. Turn this on "
-                   + "only to collect StikDebug's own logs.")
+                Text("Off by default. Husk detaches StikDebug as soon as the JIT region is held, because a debugger that iOS has suspended stops the whole app the next time it is needed. Turn this on only to collect StikDebug's own logs.")
             }
 
             Section {
-                Text("APKs install from the Library's + button or from the Files tab. "
-                   + "Split sets — a base APK plus its config pieces — must be picked "
-                   + "together; installing the base alone fails on missing native "
-                   + "libraries.")
+                Text("APKs install from the Library's + button or from the Files tab. Split sets — a base APK plus its config pieces — must be picked together; installing the base alone fails on missing native libraries.")
                     .font(.footnote).foregroundStyle(.secondary)
             } header: {
                 Text("Sideloading")
@@ -949,10 +911,7 @@ struct SavedMachineSettings: View {
                 }
                 .disabled(runner.isSavingState)
             } footer: {
-                Text("Husk restores a saved machine instead of booting it, which takes "
-                   + "seconds rather than minutes. The picture freezes while it writes. "
-                   + "With this off, nothing saves by itself — including after an "
-                   + "install.")
+                Text("Husk restores a saved machine instead of booting it, which takes seconds rather than minutes. The picture freezes while it writes. With this off, nothing saves by itself — including after an install.")
             }
 
             Section {
@@ -964,11 +923,15 @@ struct SavedMachineSettings: View {
                     Text(deleteResult).font(.caption).foregroundStyle(.secondary)
                 }
             } footer: {
-                Text(QemuRunner.shared.hasSnapshot
-                     ? "Currently saved: "
-                     + ((QemuRunner.shared.snapshotDisplay ?? "sw").contains("gl")
-                        ? "GPU" : "software") + "."
-                     : "Nothing is saved, so Android boots from cold.")
+                if QemuRunner.shared.hasSnapshot {
+                    if (QemuRunner.shared.snapshotDisplay ?? "sw").contains("gl") {
+                        Text("Currently saved: GPU.")
+                    } else {
+                        Text("Currently saved: software.")
+                    }
+                } else {
+                    Text("Nothing is saved, so Android boots from cold.")
+                }
             }
 
             Section {
@@ -977,9 +940,7 @@ struct SavedMachineSettings: View {
                         UserDefaults.standard.set(v, forKey: "husk.downloadSnapshot")
                     }
             } footer: {
-                Text("Adds about 2 GB to the first download. It was captured on the "
-                   + "software renderer, so it is not used on GPU — which cold-boots "
-                   + "once and then saves its own.")
+                Text("Adds about 2 GB to the first download. It was captured on the software renderer, so it is not used on GPU — which cold-boots once and then saves its own.")
             }
 
             Section {
@@ -991,17 +952,17 @@ struct SavedMachineSettings: View {
                     Text(removeResult).font(.caption).foregroundStyle(.secondary)
                 }
             } footer: {
-                Text(androidBytes > 0
-                     ? "Android's system, its data and the saved machine take \(ByteCountFormatter.string(fromByteCount: androidBytes, countStyle: .file)). "
-                     + "Apps and games on the translation layer do not need them. Android downloads again the next time it is started."
-                     : "Android is not downloaded.")
+                if androidBytes > 0 {
+                    Text("Android's system, its data and the saved machine take \(ByteCountFormatter.string(fromByteCount: androidBytes, countStyle: .file)). Apps and games on the translation layer do not need them. Android downloads again the next time it is started.")
+                } else {
+                    Text("Android is not downloaded.")
+                }
             }
 
             Section {
                 Toggle("Ask about Android updates", isOn: $askUpdates)
             } footer: {
-                Text("When a new Android image or snapshot is published, Husk asks once whether to download it. "
-                   + "Never asked before Android has been downloaded.")
+                Text("When a new Android image or snapshot is published, Husk asks once whether to download it. Never asked before Android has been downloaded.")
             }
         }
         .huskForm()
@@ -1009,7 +970,7 @@ struct SavedMachineSettings: View {
         .confirmationDialog("Which saved machine?", isPresented: $askWhichToDelete,
                             titleVisibility: .visible) {
             Button("GPU machine", role: .destructive) { forget("gl", "GPU") }
-            Button("Software machine", role: .destructive) { forget("sw", "software") }
+            Button("Software machine", role: .destructive) { forget("sw", String(localized: "software")) }
             Button("Cancel", role: .cancel) { }
         } message: {
             Text("Android will boot from cold once, then save a new one.")
@@ -1018,7 +979,7 @@ struct SavedMachineSettings: View {
             Button("Remove Android", role: .destructive) {
                 let freed = GuestImage.shared.removeAll()
                 androidBytes = GuestImage.shared.androidBytes
-                removeResult = "Freed \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file))."
+                removeResult = String(localized: "Freed \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file)).")
             }
             Button("Cancel", role: .cancel) { }
         } message: {
@@ -1028,9 +989,9 @@ struct SavedMachineSettings: View {
 
     private func forget(_ mode: String, _ name: String) {
         if QemuRunner.shared.forgetSnapshot(mode: mode) {
-            deleteResult = "Deleted the \(name) machine. The next launch boots from cold."
+            deleteResult = String(localized: "Deleted the \(name) machine. The next launch boots from cold.")
         } else {
-            deleteResult = "No \(name) machine is saved, so nothing was deleted."
+            deleteResult = String(localized: "No \(name) machine is saved, so nothing was deleted.")
         }
     }
 }
@@ -1118,9 +1079,7 @@ struct AppearanceSettings: View {
             } header: {
                 Text("Theme")
             } footer: {
-                Text("System follows the phone: light by day, dark by night. The guest's own "
-                   + "screen stays dark either way — it is a picture of another phone. "
-                   + "Holiday decorations appear from December to early January.")
+                Text("System follows the phone: light by day, dark by night. The guest's own screen stays dark either way — it is a picture of another phone. Holiday decorations appear from December to early January.")
             }
 
             Section {
@@ -1131,9 +1090,7 @@ struct AppearanceSettings: View {
             } header: {
                 Text("Home Screen")
             } footer: {
-                Text("Turn this on to open onto a home screen of its own, with every game and app as an icon "
-                   + "and a dock, instead of the tabs. The tabs stay reachable either way, "
-                   + "from the Husk icon on the home screen.")
+                Text("Turn this on to open onto a home screen of its own, with every game and app as an icon and a dock, instead of the tabs. The tabs stay reachable either way, from the Husk icon on the home screen.")
             }
 
             Section {
@@ -1175,7 +1132,7 @@ struct AppearanceSettings: View {
                                         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                                             .strokeBorder(appIcon == icon ? Color.accentColor : .clear, lineWidth: 3))
                                 }
-                                Text(icon.title)
+                                Text(icon.displayTitle)
                                     .font(.caption)
                                     .foregroundStyle(appIcon == icon ? Color.accentColor : .primary)
                                     .lineLimit(1)
@@ -1189,8 +1146,7 @@ struct AppearanceSettings: View {
             } header: {
                 Text("App Icon")
             } footer: {
-                Text("Automatic follows the system appearance — light, dark and tinted. The others pin "
-                   + "one look. iOS shows its own confirmation after a change; that alert cannot be turned off.")
+                Text("Automatic follows the system appearance — light, dark and tinted. The others pin one look. iOS shows its own confirmation after a change; that alert cannot be turned off.")
             }
         }
         .navigationTitle("Appearance")
@@ -1247,8 +1203,7 @@ struct AboutSettings: View {
                 Toggle(isOn: $devInfo) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Developer Info")
-                        Text("Technical detail in the Android Translation Layer screens: "
-                           + "library reports, device checks and run logs.")
+                        Text("Technical detail in the Android Translation Layer screens: library reports, device checks and run logs.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -1264,9 +1219,7 @@ struct AboutSettings: View {
                     Label("Open Console", systemImage: "terminal")
                 }
             } footer: {
-                Text("Husk runs unmodified Android APKs in a real Android system on your iPhone. "
-                   + "The console shows Husk's live log, the guest's serial output and QEMU's own "
-                   + "output — the three files any problem here is diagnosed from.")
+                Text("Husk runs unmodified Android APKs in a real Android system on your iPhone. The console shows Husk's live log, the guest's serial output and QEMU's own output — the three files any problem here is diagnosed from.")
             }
         }
         .navigationTitle("About")

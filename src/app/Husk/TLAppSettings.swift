@@ -12,9 +12,9 @@ struct TLAppSettings: Codable, Equatable {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .auto: return "Automatic"
-            case .landscape: return "Landscape"
-            case .portrait: return "Portrait"
+            case .auto: return String(localized: "Automatic")
+            case .landscape: return String(localized: "Landscape")
+            case .portrait: return String(localized: "Portrait")
             }
         }
     }
@@ -25,18 +25,18 @@ struct TLAppSettings: Codable, Equatable {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .low: return "Low"
-            case .medium: return "Medium"
-            case .high: return "High"
-            case .native: return "Native"
+            case .low: return String(localized: "Low")
+            case .medium: return String(localized: "Medium")
+            case .high: return String(localized: "High")
+            case .native: return String(localized: "Native")
             }
         }
         var detail: String {
             switch self {
-            case .low: return "1 pixel per point. Fastest."
-            case .medium: return "1.5 pixels per point."
-            case .high: return "2 pixels per point. The default."
-            case .native: return "Every pixel the screen has. Sharpest, and heaviest."
+            case .low: return String(localized: "1 pixel per point. Fastest.")
+            case .medium: return String(localized: "1.5 pixels per point.")
+            case .high: return String(localized: "2 pixels per point. The default.")
+            case .native: return String(localized: "Every pixel the screen has. Sharpest, and heaviest.")
             }
         }
         @MainActor var scale: CGFloat {
@@ -56,9 +56,9 @@ struct TLAppSettings: Codable, Equatable {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .auto: return "Automatic"
-            case .always: return "Always"
-            case .never: return "Never"
+            case .auto: return String(localized: "Automatic")
+            case .always: return String(localized: "Always")
+            case .never: return String(localized: "Never")
             }
         }
     }
@@ -70,9 +70,9 @@ struct TLAppSettings: Codable, Equatable {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .auto: return "Default"
-            case .window: return "Window"
-            case .fullScreen: return "Full Screen"
+            case .auto: return String(localized: "Default")
+            case .window: return String(localized: "Window")
+            case .fullScreen: return String(localized: "Full Screen")
             }
         }
     }
@@ -194,21 +194,19 @@ struct TLAppSettingsView: View {
             } header: {
                 Text("Display")
             } footer: {
-                Text("\(settings.resolution.detail) Orientation and resolution apply the next time the game starts, and a game already "
-                   + "running in this session needs Husk closed and opened again.")
+                Text("\(settings.resolution.detail) Orientation and resolution apply the next time the game starts, and a game already running in this session needs Husk closed and opened again.")
             }
 
             Section {
                 Picker("Open In", selection: $settings.window) {
                     ForEach(TLAppSettings.WindowMode.allCases) { m in
-                        Text(m == .auto ? "Default (\(AppWindows.defaultWindowed ? "Window" : "Full Screen"))" : m.title).tag(m)
+                        Text(m == .auto ? String(localized: "Default (\(AppWindows.defaultWindowed ? String(localized: "Window") : String(localized: "Full Screen")))") : m.title).tag(m)
                     }
                 }
             } header: {
                 Text("Multitasking")
             } footer: {
-                Text("In a window, \(app.label) runs over Husk: move it by its title bar, resize it from the corner, and minimise it to "
-                   + "the dock at the edge of the screen while you use the rest of Husk.")
+                Text("In a window, \(app.label) runs over Husk: move it by its title bar, resize it from the corner, and minimise it to the dock at the edge of the screen while you use the rest of Husk.")
             }
 
             Section {
@@ -216,8 +214,7 @@ struct TLAppSettingsView: View {
             } header: {
                 Text("Screenshots")
             } footer: {
-                Text("The game starts with nothing over it: no bar, no controller, no readout. Tap with three fingers at once to bring "
-                   + "the bar back, and again to hide it. The Hide button in the bar does the same while playing.")
+                Text("The game starts with nothing over it: no bar, no controller, no readout. Tap with three fingers at once to bring the bar back, and again to hide it. The Hide button in the bar does the same while playing.")
             }
 
             if app.screenEngine == .java, app.report?.engine != "libGDX" {
@@ -226,9 +223,7 @@ struct TLAppSettingsView: View {
                 } header: {
                     Text("Graphics Fixes")
                 } footer: {
-                    Text("Turn this on if the picture goes black or breaks into misplaced pieces, as it can in Ren'Py games. The game "
-                       + "waits for each frame to be shown before it draws the next, which can make it a little slower. Applies the "
-                       + "next time the game is opened.")
+                    Text("Turn this on if the picture goes black or breaks into misplaced pieces, as it can in Ren'Py games. The game waits for each frame to be shown before it draws the next, which can make it a little slower. Applies the next time the game is opened.")
                 }
             }
 
@@ -239,9 +234,7 @@ struct TLAppSettingsView: View {
                 } header: {
                     Text("Mods")
                 } footer: {
-                    Text("Geode is the mod loader for Geometry Dash. With it on, Husk downloads Geode for this version of the "
-                       + "game, and mods are found and installed in the game itself, from Geode's button on the main menu. "
-                       + "Applies the next time the game starts.")
+                    Text("Geode is the mod loader for Geometry Dash. With it on, Husk downloads Geode for this version of the game, and mods are found and installed in the game itself, from Geode's button on the main menu. Applies the next time the game starts.")
                 }
             }
 
@@ -259,8 +252,7 @@ struct TLAppSettingsView: View {
             } header: {
                 Text("Controller")
             } footer: {
-                Text("Automatic offers the controller for games that cannot be played without one (Unreal Engine games), when no real "
-                   + "controller is connected. Always offers it for any game that understands one. A paired controller is always used.")
+                Text("Automatic offers the controller for games that cannot be played without one (Unreal Engine games), when no real controller is connected. Always offers it for any game that understands one. A paired controller is always used.")
             }
 
             Section {
@@ -270,8 +262,7 @@ struct TLAppSettingsView: View {
             } header: {
                 Text("Home Screen")
             } footer: {
-                Text("Puts \(app.label) on your Home Screen with its own icon. Tapping it opens Husk straight into the game. Husk "
-                   + "downloads a profile: open Settings, tap Profile Downloaded, then Install.")
+                Text("Puts \(app.label) on your Home Screen with its own icon. Tapping it opens Husk straight into the game. Husk downloads a profile: open Settings, tap Profile Downloaded, then Install.")
             }
 
             Section {

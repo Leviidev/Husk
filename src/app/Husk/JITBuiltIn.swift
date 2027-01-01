@@ -55,6 +55,10 @@ enum HuskBuiltInJIT {
 #endif
     }
 
+    static var displayUnavailableReason: String? {
+        unavailableReason.map { Bundle.main.localizedString(forKey: $0, value: $0, table: nil) }
+    }
+
     static var isAvailable: Bool { unavailableReason == nil }
 
     /// The helper's bundle identifier in this installation; nil when a sideloader left it out.

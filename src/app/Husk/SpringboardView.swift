@@ -980,7 +980,7 @@ private struct SpringboardGameLaunch: View {
         }) {
             if let app { TLAttemptView(app: app) } else { Color.clear }
         }
-        .alert("Husk could not prepare \(app?.label ?? "this app")", isPresented: Binding(
+        .alert("Husk could not prepare \(app?.label ?? String(localized: "this app"))", isPresented: Binding(
             get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) { SpringboardState.shared.surface = nil }
         } message: {
