@@ -141,7 +141,7 @@ enum ApkMetadata {
         ResourceTable(resources)?.color(for: id)
     }
 
-    fileprivate static func colorARGB(_ type: UInt8, _ data: UInt32) -> UInt32 {
+    static func colorARGB(_ type: UInt8, _ data: UInt32) -> UInt32 {
         // The RGB forms have no alpha of their own: opaque.
         type == 0x1d || type == 0x1f ? data | 0xFF00_0000 : data
     }
@@ -156,6 +156,9 @@ enum ApkMetadata {
     struct Element {
         let name: String
         let attributes: [Attr]
+        /// How many elements enclose it: 0 for the root, 1 inside the root, and so on. A vector drawable
+        /// keeps its paths in groups, each with a transform of its own, so nesting is read.
+        let depth: Int
     }
 
     struct Attr {
@@ -171,9 +174,10 @@ enum ApkMetadata {
 
     /// Walk a binary XML file's start elements.
     ///
-    /// Both files this reads are the same format — AndroidManifest.xml and an
-    /// adaptive icon's XML are both compiled resources — so the walk is written
-    /// once and the callers decide what they are looking for.
+    /// All files this reads are the same format — AndroidManifest.xml, an
+    /// adaptive icon's XML and a vector drawable are all compiled resources —
+    /// so the walk is written once and the callers decide what they are
+    /// looking for.
     static func elements(_ data: Data) -> [Element] {
         let r = Reader(data)
         guard r.u16(0) == 0x0003 else { return [] }   // RES_XML_TYPE
@@ -181,6 +185,7 @@ enum ApkMetadata {
         var pool: StringPool?
         var resourceIds: [UInt32] = []
         var out: [Element] = []
+        var depth = 0
         var p = Int(r.u16(2))
 
         while p + 8 <= data.count {
@@ -217,7 +222,10 @@ enum ApkMetadata {
                                       value: pool.string(rawIndex)
                                              ?? pool.string(Int(typed))))
                 }
-                out.append(Element(name: name, attributes: attrs))
+                out.append(Element(name: name, attributes: attrs, depth: depth))
+                depth += 1
+            case 0x0103:                                // end element
+                if depth > 0 { depth -= 1 }
             default:
                 break
             }
@@ -248,6 +256,12 @@ enum ApkMetadata {
     static func bitmap(for id: UInt32, resources: Data) -> String? {
         ResourceTable(resources)?.bitmap(for: id)
     }
+
+    /// The XML a resource id is, when it is one: an adaptive icon, a vector
+    /// drawable, or the gradient aapt files apart from the vector drawn with it.
+    static func xml(for id: UInt32, resources: Data) -> String? {
+        ResourceTable(resources)?.xml(for: id)
+    }
 }
 
 // MARK: - resources.arsc
@@ -258,7 +272,7 @@ private final class ResourceTable {
     private let values: StringPool
     /// Every type chunk in the file: which package and type it belongs to, and
     /// the density and locale of the configuration it describes.
-    private var chunks: [(packageId: Int, typeId: Int, density: Int, locale: UInt32,
+    private var chunks: [(packageId: Int, typeId: Int, density: Int, locale: UInt32, sdk: Int,
                           offset: Int)] = []
 
     init?(_ data: Data) {
@@ -300,7 +314,10 @@ private final class ResourceTable {
                 // size, the locale is at +8 and the density at +14.
                 let locale = r.u32(p + 20 + 8)
                 let density = Int(r.u16(p + 20 + 14))
-                chunks.append((packageId, typeId, density, locale, p))
+                // Its Android version (the `-v21` of a folder) is at +24, past the three screen
+                // sizes; older tables' configuration ends before it.
+                let sdk = r.u32(p + 20) >= 26 ? Int(r.u16(p + 20 + 24)) : 0
+                chunks.append((packageId, typeId, density, locale, sdk, p))
             } else if type == 0x0202 || type == 0x0203 {
                 // Type spec and library chunks carry nothing this needs.
             }
@@ -316,13 +333,14 @@ private final class ResourceTable {
         return values.string(Int(best.data))
     }
 
-    /// The best bitmap a resource id resolves to.
+    /// The best bitmap a resource id resolves to, or the XML it is when it is
+    /// no bitmap at all: an adaptive icon, or a vector drawable (VectorDrawable
+    /// draws those).
     ///
     /// Densities, not names: the same id exists once per screen density, and
-    /// the highest is the one that still looks right scaled down. XML entries
-    /// are skipped — an adaptive icon is a description of how to compose two
-    /// other drawables, and rendering it is Android's job, not ours. Every app
-    /// that ships one also ships the flat bitmap that older launchers use.
+    /// the highest is the one that still looks right scaled down. An app whose
+    /// minimum is Android 8 often has no bitmap for its icon: it has no older
+    /// launcher to show one to.
     func bitmap(for id: UInt32) -> String? {
         var best: (density: Int, path: String)?
         for entry in entries(for: id) where entry.dataType == 0x03 {
@@ -336,16 +354,23 @@ private final class ResourceTable {
             let density = entry.density == 0xFFFE ? 1 : entry.density
             if best == nil || density > best!.density { best = (density, path) }
         }
-        if let best { return best.path }
+        return best?.path ?? xml(for: id)
+    }
 
-        // No bitmap at any density: an adaptive icon, then. Hand back the XML
-        // so the caller can follow it to the layer underneath.
+    /// The XML a resource id is. aapt writes a gradient twice, once for the
+    /// Android that can show all of it and a cut-down one for the rest, so the
+    /// newest version wins; a default configuration outranks any other.
+    func xml(for id: UInt32) -> String? {
+        var best: (sdk: Int, plain: Bool, path: String)?
         for entry in entries(for: id) where entry.dataType == 0x03 {
-            if let path = values.string(Int(entry.data)), path.hasSuffix(".xml") {
-                return path
+            guard let path = values.string(Int(entry.data)), path.hasSuffix(".xml") else { continue }
+            // ANY (0xFFFE) is what an adaptive icon's XML is filed under, and no choice of screen at all.
+            let plain = entry.density == 0 || entry.density == 0xFFFE
+            if best == nil || entry.sdk > best!.sdk || (entry.sdk == best!.sdk && plain && !best!.plain) {
+                best = (entry.sdk, plain, path)
             }
         }
-        return nil
+        return best?.path
     }
 
 
@@ -364,6 +389,7 @@ private final class ResourceTable {
         let data: UInt32
         let density: Int
         let locale: UInt32
+        let sdk: Int
     }
 
     /// Every configuration's value for one resource id.
@@ -415,7 +441,7 @@ private final class ResourceTable {
                 // flags, and the data follows immediately.
                 out.append(Entry(dataType: UInt8((entryFlags >> 8) & 0xFF),
                                  data: r.u32(e + 4),
-                                 density: chunk.density, locale: chunk.locale))
+                                 density: chunk.density, locale: chunk.locale, sdk: chunk.sdk))
                 continue
             }
             // A complex entry is a style or an array, not a value.
@@ -425,7 +451,7 @@ private final class ResourceTable {
             guard valueAt + 8 <= p + chunkSize else { continue }
             out.append(Entry(dataType: r.u8(valueAt + 3),
                              data: r.u32(valueAt + 4),
-                             density: chunk.density, locale: chunk.locale))
+                             density: chunk.density, locale: chunk.locale, sdk: chunk.sdk))
         }
         return out
     }
