@@ -12,6 +12,7 @@
  */
 #define _DARWIN_C_SOURCE
 #include <AudioToolbox/AudioToolbox.h>
+#include <fcntl.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -348,20 +349,25 @@ static uint8_t *copy_bytes(jobj *arr, size_t *len)
 }
 static uint8_t *read_fd(int fd, int64_t off, int64_t len, size_t *out)
 {
-    if (len <= 0) { struct stat st; if (fstat(fd, &st) != 0) return NULL; len = st.st_size - off; }
+    if (off < 0) return NULL;
+    /* to the end of a regular file when the length is unknown or runs past it (apps pass Android's 0x7ffffffffffffffL) */
+    struct stat st;
+    if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && (len <= 0 || len > st.st_size - off)) len = st.st_size - off;
     if (len <= 0 || len > (256 << 20)) return NULL;
     uint8_t *d = malloc((size_t)len);
+    if (!d) return NULL;
     size_t got = 0;
     while (got < (size_t)len) { ssize_t r = pread(fd, d + got, (size_t)len - got, off + (off_t)got); if (r <= 0) break; got += (size_t)r; }
+    if (!got) { free(d); return NULL; }
     *out = got;
     return d;
 }
 
-/* SoundPool: decode once, play by id */
+/* SoundPool: decode once, play by id (the data is the sample's: freed here when it cannot be decoded) */
 static int sample_load(uint8_t *data, size_t len)
 {
     decoder *d = dec_open(data, len);
-    if (!d) return -1;
+    if (!d) { free(data); return -1; }
     size_t cap = d->frames > 0 ? (size_t)d->frames : 44100, n = 0;
     int16_t *pcm = malloc(cap * (size_t)d->channels * 2);
     for (;;) {
@@ -445,6 +451,10 @@ NAT(A_decRead)
 NAT(A_decSeek) { (void)self; (void)ret; decoder *d = (decoder *)(uintptr_t)a[0].j; if (d) dec_seek(d, (int64_t)a[1].i * d->rate / 1000); return true; }
 NAT(A_decClose) { (void)self; (void)ret; dec_close((decoder *)(uintptr_t)a[0].j); return true; }
 
+/* The players' own descriptors: Android's MediaPlayer and SoundPool dup the app's, which it may close as soon as the call returns */
+NAT(A_fdDup) { (void)self; *ret = I(fcntl(a[0].i, F_DUPFD_CLOEXEC, 0)); return true; }
+NAT(A_fdClose) { (void)self; (void)ret; close(a[0].i); return true; }
+
 static const struct { const char *name, *sig; dvm_native_fn fn; } k_audio[] = {
     { "trackOpen", "(II)I", A_trackOpen },
     { "trackWrite", "(I[SIIZ)I", A_trackWrite },
@@ -473,6 +483,8 @@ static const struct { const char *name, *sig; dvm_native_fn fn; } k_audio[] = {
     { "decRead", "(J[S)I", A_decRead },
     { "decSeek", "(JI)V", A_decSeek },
     { "decClose", "(J)V", A_decClose },
+    { "fdDup", "(I)I", A_fdDup },
+    { "fdClose", "(I)V", A_fdClose },
     { NULL, NULL, NULL },
 };
 dvm_native_fn tl_audio_native(const char *name, const char *sig);

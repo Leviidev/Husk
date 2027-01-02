@@ -33,12 +33,19 @@ public final class Audio {
     public static native int decRead(long dec, short[] buf);
     public static native void decSeek(long dec, int ms);
     public static native void decClose(long dec);
+    public static native int fdDup(int fd);                               // F_DUPFD_CLOEXEC; -1 on failure
+    public static native void fdClose(int fd);
 
     private static java.lang.reflect.Field sDescriptor;
     /** A FileDescriptor's number. */
     public static int fdOf(java.io.FileDescriptor fd) {
         try { if (sDescriptor == null) { sDescriptor = java.io.FileDescriptor.class.getDeclaredField("descriptor"); sDescriptor.setAccessible(true); } return sDescriptor.getInt(fd); }
         catch (Exception e) { return -1; }
+    }
+    /** A dup of a FileDescriptor, the caller's to close, or -1: the app may close its own as soon as it has handed it over. */
+    public static int dupOf(java.io.FileDescriptor fd) {
+        int n = fd != null ? fdOf(fd) : -1;
+        return n >= 0 ? fdDup(n) : -1;
     }
     public static byte[] readAll(java.io.InputStream in) throws java.io.IOException {
         java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream(Math.max(4096, in.available()));
