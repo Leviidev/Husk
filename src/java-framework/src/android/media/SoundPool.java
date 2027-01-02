@@ -36,12 +36,15 @@ public class SoundPool {
     @Deprecated public SoundPool(int maxStreams, int streamType, int srcQuality) { mMaxStreams = Math.max(1, maxStreams); }
     public void setOnLoadCompleteListener(OnLoadCompleteListener l) { mListener = l; }
     private interface Loader { int load() throws Exception; }
-    private int enqueue(Loader l) {
+    private int enqueue(Loader l) { return enqueue(-1, l); }
+    /* fd: the loader's dup of the app's descriptor, closed once the loader has read it */
+    private int enqueue(int fd, Loader l) {
         final int id;
         synchronized (mLock) { id = mNext++; }
         sLoader.execute(() -> {
             int mixer;
             try { mixer = l.load(); } catch (Throwable t) { android.util.Log.w("SoundPool", "cannot load sound " + id + ": " + t); mixer = -1; }
+            finally { if (fd >= 0) husk.Audio.fdClose(fd); }
             final int status = mixer > 0 ? 0 : 1;
             synchronized (mLock) { if (mReleased) { if (mixer > 0) husk.Audio.soundUnload(mixer); return; } if (mixer > 0) mSamples.put(id, mixer); }
             final OnLoadCompleteListener lis = mListener;
@@ -56,15 +59,14 @@ public class SoundPool {
     }
     public int load(AssetFileDescriptor afd, int priority) {
         if (afd == null) return 0;
-        final FileDescriptor fd = afd.getFileDescriptor(); final long off = afd.getStartOffset(), len = afd.getLength(); final String asset = afd.huskAssetName();
-        return enqueue(() -> {
-            int n = fd != null ? husk.Audio.fdOf(fd) : -1;
-            if (n >= 0) return husk.Audio.soundLoadFd(n, off, len);
+        final int fd = husk.Audio.dupOf(afd.getFileDescriptor()); final long off = afd.getStartOffset(), len = afd.getLength(); final String asset = afd.huskAssetName();
+        return enqueue(fd, () -> {
+            if (fd >= 0) return husk.Audio.soundLoadFd(fd, off, len);
             if (asset != null) { byte[] b = husk.Native.readAsset(asset); if (b != null) return husk.Audio.soundLoad(b); }
             return -1;
         });
     }
-    public int load(FileDescriptor fd, long offset, long length, int priority) { final int n = husk.Audio.fdOf(fd); return enqueue(() -> husk.Audio.soundLoadFd(n, offset, length)); }
+    public int load(FileDescriptor fd, long offset, long length, int priority) { final int n = husk.Audio.dupOf(fd); return enqueue(n, () -> husk.Audio.soundLoadFd(n, offset, length)); }
     public boolean unload(int soundId) { Integer m; synchronized (mLock) { m = mSamples.remove(soundId); } if (m != null) husk.Audio.soundUnload(m); return m != null; }
     public int play(int soundId, float leftVolume, float rightVolume, int priority, int loop, float rate) {
         Integer m;

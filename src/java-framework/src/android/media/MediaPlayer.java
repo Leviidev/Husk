@@ -74,7 +74,7 @@ public class MediaPlayer implements AudioRouting {
     public void setDataSource(FileDescriptor fd) throws java.io.IOException { setDataSource(fd, 0, -1); }
     public void setDataSource(FileDescriptor fd, long offset, long length) throws java.io.IOException {
         checkIdle();
-        int n = husk.Audio.fdOf(fd);
+        int n = husk.Audio.dupOf(fd);
         if (n < 0) throw new java.io.IOException("not a file descriptor Husk can read");
         mFd = n; mFdOff = offset; mFdLen = length; mState = INITIALIZED;
     }
@@ -177,7 +177,9 @@ public class MediaPlayer implements AudioRouting {
     }
     public void reset() {
         stop();
-        synchronized (mLock) { if (mTrack >= 0) { husk.Audio.trackClose(mTrack); mTrack = -1; } mBytes = null; mFd = -1; mState = IDLE; mSeekTo = -1; }
+        int fd;
+        synchronized (mLock) { if (mTrack >= 0) { husk.Audio.trackClose(mTrack); mTrack = -1; } mBytes = null; fd = mFd; mFd = -1; mState = IDLE; mSeekTo = -1; }
+        if (fd >= 0) husk.Audio.fdClose(fd);                               // setDataSource's dup, kept until now for prepare after stop
     }
     public void release() { reset(); mState = END; mOnCompletion = null; mOnPrepared = null; mOnError = null; mOnSeek = null; }
     public boolean isPlaying() { return mState == STARTED; }
