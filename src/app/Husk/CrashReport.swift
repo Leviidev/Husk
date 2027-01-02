@@ -41,6 +41,7 @@ final class CrashReport: ObservableObject {
             case .signal(let s):
                 let name = [11: "SIGSEGV, a bad memory access", 6: "SIGABRT, the game or a library gave up",
                             4: "SIGILL, an instruction this device does not run", 8: "SIGFPE, an arithmetic error",
+                            10: "SIGBUS, a store to memory that cannot be written",
                             12: "SIGSYS, a system call iOS does not allow"][s] ?? "signal \(s)"
                 return "It stopped with \(name). The report has the full log of that run."
             case .startFailed:
@@ -103,15 +104,18 @@ final class CrashReport: ObservableObject {
         try? FileManager.default.removeItem(at: Self.marker)
         let lines = ((try? String(contentsOf: Self.previousLogURL, encoding: .utf8)) ?? "")
             .split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+        // The native output too: what a game said as it died (an engine giving up) is there, and may not be in husk.log yet
+        let native = (try? Data(contentsOf: HuskLog.previousNativeLogURL)).map { String(decoding: $0, as: UTF8.self) } ?? ""
         var cause = Cause.unknown
-        if let fatal = lines.last(where: { $0.contains("*** FATAL SIGNAL") }),
+        // The app's own crash line, or the runtime's (the only one for SIGBUS, and often in the native output alone). Lines
+        // marked [prev] are the run before that one's, repeated in its log
+        let said: [String] = lines.filter { !$0.contains("[prev]") } + native.split(separator: "\n").map(String.init)
+        if let fatal = said.last(where: { $0.contains("*** FATAL SIGNAL") || $0.contains("=== FATAL signal") }),
            let n = fatal.split(separator: " ").compactMap({ Int($0) }).first {
             cause = .signal(n)
         } else if lines.contains(where: { $0.contains("the game could not be started") || $0.contains("native: launch refused") }) {
             cause = .startFailed
         }
-        // The native output too: what a game said as it died (an engine giving up) is there, and may not be in husk.log yet
-        let native = (try? Data(contentsOf: HuskLog.previousNativeLogURL)).map { String(decoding: $0, as: UTF8.self) } ?? ""
         if let d = AppDiagnosis.fromLog(lines.joined(separator: "\n") + "\n" + native) { cause = .diagnosed(d) }
         let time = (info["time"] as? Double).map { Date(timeIntervalSince1970: $0) }
         pending = Report(game: info["label"] as? String ?? "A game", appID: info["id"] as? String ?? "",
