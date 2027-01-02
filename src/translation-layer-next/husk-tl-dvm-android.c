@@ -642,7 +642,25 @@ static void ov_upload(overlay *o, const uint8_t *px, int w, int h)
     } else texSub(0x0DE1, 0, 0, 0, w, h, 0x1908, 0x1401, px);
 }
 
-static void ov_draw(overlay *o, int vw, int vh)
+/* what the surface read from holds now, into the overlay's texture (bottom row first) */
+static void ov_capture(overlay *o, int w, int h)
+{
+    void (*bindTex)(uint32_t, uint32_t) = gl_fn("glBindTexture");
+    void (*texParam)(uint32_t, uint32_t, int32_t) = gl_fn("glTexParameteri");
+    void (*copyTex)(uint32_t, int32_t, uint32_t, int32_t, int32_t, int32_t, int32_t, int32_t) = gl_fn("glCopyTexImage2D");
+    void (*copyTexSub)(uint32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t) = gl_fn("glCopyTexSubImage2D");
+    void (*activeTex)(uint32_t) = gl_fn("glActiveTexture");
+    activeTex(0x84C0);
+    bindTex(0x0DE1, o->tex);
+    if (o->tw != w || o->th != h) {
+        texParam(0x0DE1, 0x2801, 0x2601); texParam(0x0DE1, 0x2800, 0x2601);
+        texParam(0x0DE1, 0x2802, 0x812F); texParam(0x0DE1, 0x2803, 0x812F);
+        copyTex(0x0DE1, 0, 0x1908, 0, 0, w, h, 0);
+        o->tw = w; o->th = h;
+    } else copyTexSub(0x0DE1, 0, 0, 0, 0, 0, w, h);
+}
+
+static void ov_draw(overlay *o, int vw, int vh, bool blend)
 {
     void (*viewport)(int32_t, int32_t, int32_t, int32_t) = gl_fn("glViewport");
     void (*useProgram)(uint32_t) = gl_fn("glUseProgram");
@@ -658,8 +676,8 @@ static void ov_draw(overlay *o, int vw, int vh)
     if (!o->tw) return;
     viewport(0, 0, vw, vh);
     disable(0x0B71); disable(0x0B44); disable(0x0C11); disable(0x0B90);    /* depth, cull, scissor, stencil */
-    enable(0x0BE2);
-    blendFunc(1, 0x0303);                                                  /* premultiplied: ONE, ONE_MINUS_SRC_ALPHA */
+    if (blend) { enable(0x0BE2); blendFunc(1, 0x0303); }                  /* premultiplied: ONE, ONE_MINUS_SRC_ALPHA */
+    else disable(0x0BE2);
     useProgram(o->prog);
     activeTex(0x84C0);
     bindTex(0x0DE1, o->tex);
@@ -927,8 +945,9 @@ static void app_frame_wait(uint64_t seq, long ns)
 static bool app_frame_on(void) { pthread_mutex_lock(&E2.lk); bool q = E2.on; pthread_mutex_unlock(&E2.lk); return q; }
 
 /*
- * The render thread: one EGL surface on the app's screen, and on it, each frame, what the app's GLSurfaceView renderer draws (in
- * the app's own context) with the window's views over it (in Husk's). An app without GL still gets this thread for its views.
+ * The render thread: one EGL surface on the app's screen, and on it, each frame, the last frame the app's GLSurfaceView renderer drew
+ * (in the app's own context, on a surface of its own) with the window's views over it (in Husk's). An app without GL still gets this
+ * thread for its views.
  */
 static void *gl_main(void *arg)
 {
@@ -958,10 +977,11 @@ static void *gl_main(void *arg)
     EGLSurface surf = createWindowSurface(dpy, cfg, tl_nwindow_get(), NULL);
     if (!ui || !surf || !makeCurrent(dpy, surf, surf, ui)) { tl_log_line("javaapp: no GL context"); return NULL; }
     if (swapInterval) swapInterval(dpy, 1);
-    overlay ov = { 0 }, appov = { 0 }, appup = { 0 };
+    overlay ov = { 0 }, appov = { 0 }, appup = { 0 }, scene = { 0 };     /* scene: the app's last frame */
     ov_init(&ov);
     ov_init_flip(&appov, true);
     ov_init_flip(&appup, true);
+    ov_init_flip(&scene, true);
     g_render_thread = pthread_self();
     pthread_mutex_lock(&E2.lk);
     E2.dpy = dpy; E2.cfg = cfg; E2.ui = ui; E2.es3 = es3; E2.ready = true;
@@ -976,6 +996,8 @@ static void *gl_main(void *arg)
     jobj *gl10 = NULL, *app_renderer = NULL, *app_view = NULL;
     jvalue p1[1];
     unsigned (*destroyContext)(EGLDisplay, EGLContext) = tl_egl_resolve("eglDestroyContext");
+    EGLSurface (*createPbuffer)(EGLDisplay, EGLConfig, const EGLint *) = tl_egl_resolve("eglCreatePbufferSurface");
+    EGLSurface app_pb = NULL;
     int64_t next = now_ns();
     while (!atomic_load(&A.ended)) {
         if (atomic_load(&A.paused)) { usleep(20000); next = now_ns(); continue; }
@@ -991,6 +1013,13 @@ static void *gl_main(void *arg)
         }
         if (want && !app) {
             app_renderer = want; app_view = A.gl_view;   /* the view and renderer startGL gave together */
+            scene.tw = scene.th = 0;
+            /* the app draws on a surface of its own, which keeps its frame until it draws another, as a SurfaceView's does */
+            if (!app_pb) {
+                const EGLint at[] = { 0x3057, A.cfg.width, 0x3056, A.cfg.height, EGL_NONE };
+                app_pb = createPbuffer ? createPbuffer(dpy, cfg, at) : NULL;
+                if (!app_pb) { tl_log_line("javaapp: no surface of its own for the app's GL; it draws on the screen's"); app_pb = surf; }
+            }
             /* GLSurfaceView's default is OpenGL ES 1 (fixed function, through ANGLE's ES1 front end); 2 and 3 as asked */
             int es = A.gl_version >= 3 && es3 ? 3 : A.gl_version <= 1 ? 1 : 2;
             const EGLint attr[] = { 0x3098, es, EGL_NONE };
@@ -1001,7 +1030,7 @@ static void *gl_main(void *arg)
                 const EGLint attr2[] = { 0x3098, 2, EGL_NONE };
                 app = createContext(dpy, cfg, NULL, attr2);
             }
-            if (!app || !makeCurrent(dpy, surf, surf, app)) { tl_log_line("javaapp: no GL ES %d context for the app", es); A.gl_renderer = NULL; app = NULL; }
+            if (!app || !makeCurrent(dpy, app_pb, app_pb, app)) { tl_log_line("javaapp: no GL ES %d context for the app", es); A.gl_renderer = NULL; app = NULL; }
             else {
                 tl_log_line("javaapp: the app's GL ES %d context is ready", es);
                 gl10 = dvm_new_object(dvm_class_named("android/opengl/HuskGL10"));
@@ -1031,7 +1060,7 @@ static void *gl_main(void *arg)
             tl_ui_frame_done();
         }
         if (app) {
-            makeCurrent(dpy, surf, surf, app);
+            makeCurrent(dpy, app_pb, app_pb, app);
             jvalue draw = tl_jni_call(app_view, "huskBeginFrame", "()Z", NULL);
             if (tl_jni_pending()) log_pending("a queued GL event");
             /* the view's surface changed size (laid out again: the app hid the bars, or turned): onSurfaceChanged again, as GLThread does */
@@ -1044,24 +1073,26 @@ static void *gl_main(void *arg)
                 if (tl_jni_pending()) log_pending("onSurfaceChanged");
                 draw.z = true;
             }
-            /* a new frame of views needs the scene under it again: what was swapped is gone */
-            if (draw.z || fresh || atomic_exchange(&A.render_requested, false)) {
+            /* not for a new frame of views: as a SurfaceView's on Android, the app's frame stays under them until it draws another */
+            if (draw.z || atomic_exchange(&A.render_requested, false)) {
                 /* through the view, which skips the frame while it is paused; and not for a view another has replaced */
                 if (__atomic_load_n(&A.gl_renderer, __ATOMIC_ACQUIRE) == app_renderer) {
-                    tl_jni_call(app_view, "huskDrawFrame", "(Ljavax/microedition/khronos/opengles/GL10;)V", p1);
+                    drew = tl_jni_call(app_view, "huskDrawFrame", "(Ljavax/microedition/khronos/opengles/GL10;)Z", p1).z;
                     if (tl_jni_pending()) log_pending("onDrawFrame");
                 }
-                drew = true;
             }
         }
         uint64_t q = app_frame_seq();
         bool app_fresh = q != app_seq;
         app_seq = q;
         if (drew || fresh || app_fresh) {
+            if (drew) { makeCurrent(dpy, app_pb, app_pb, ui); ov_capture(&scene, A.cfg.width, A.cfg.height); }
             makeCurrent(dpy, surf, surf, ui);
-            if (!app) { clearColor(0, 0, 0, tl_web_any_visible() && !app_frame_on() ? 0 : 1); clear(0x4000); }     /* web views show through from under the screen */
+            /* what was swapped is gone: the app's last frame again, as it is */
+            if (app && scene.tw) ov_draw(&scene, A.cfg.width, A.cfg.height, false);
+            else { clearColor(0, 0, 0, !app && tl_web_any_visible() && !app_frame_on() ? 0 : 1); clear(0x4000); }     /* web views show through from under the screen */
             if (!app) app_frame_draw(&appov, &appup, A.cfg.width, A.cfg.height);
-            if (tl_ui_has_frame()) ov_draw(&ov, A.cfg.width, A.cfg.height);
+            if (tl_ui_has_frame()) ov_draw(&ov, A.cfg.width, A.cfg.height, true);
             swapBuffers(dpy, surf);
             atomic_fetch_add(&A.frames, 1);
         }
