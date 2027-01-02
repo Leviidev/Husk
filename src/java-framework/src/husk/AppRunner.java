@@ -114,6 +114,7 @@ public final class AppRunner {
         if (Thread.getDefaultUncaughtExceptionHandler() == null) Thread.setDefaultUncaughtExceptionHandler(new UncaughtLogger());
         Manifest.read();
         Processes.configureMain();
+        android.app.ActivityThread.huskAttach();
         installClassLoader();
         Processes.main().loader = sLoader;
         installComponentFactory();

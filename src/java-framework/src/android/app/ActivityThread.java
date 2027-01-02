@@ -19,6 +19,11 @@ public final class ActivityThread {
     final java.util.ArrayList<Application> mAllApplications = new java.util.ArrayList<>();
     Instrumentation mInstrumentation = new Instrumentation();
     final android.util.ArrayMap<Object, Object> mProviderMap = new android.util.ArrayMap<>();
+    final ApplicationThread mAppThread = new ApplicationThread();
+
+    /* AOSP's is an IApplicationThread.Stub. It stays an inner class: libraries go from RuntimeInit.getApplicationObject() to
+       the ActivityThread through its this$0. */
+    private class ApplicationThread extends android.os.Binder {}
 
     static final class AppBindData {
         LoadedApk info;
@@ -30,6 +35,9 @@ public final class ActivityThread {
         boolean restrictedBackupMode, persistent;
     }
 
+    /** Husk: the app is starting (AppRunner.run), before its Application is made. As ActivityThread.attach, publish the main
+     *  process's ApplicationThread; Husk's processes share framework classes, so RuntimeInit holds only this one. */
+    public static void huskAttach() { com.android.internal.os.RuntimeInit.setApplicationObject(sCurrent.mAppThread); }
     /** Husk: the app's Application was made (AppRunner.run). */
     public static void huskBind(Application app) {
         ActivityThread t = currentActivityThread();
@@ -57,6 +65,7 @@ public final class ActivityThread {
     }
     public static Application currentApplication() { return husk.AppRunner.application(); }
     public Instrumentation getInstrumentation() { return mInstrumentation; }
+    public ApplicationThread getApplicationThread() { return mAppThread; }
     public static String currentPackageName() { Application a = currentApplication(); return a != null ? a.getPackageName() : null; }
     public static String currentOpPackageName() { return currentPackageName(); }
     public static String currentProcessName() { return husk.Processes.current().name; }
