@@ -150,6 +150,10 @@ enum TLAppStartup {
                      progress: @escaping @MainActor (String?) -> Void,
                      fail: @escaping @MainActor (String) -> Void,
                      started: @escaping @MainActor () -> Void) {
+        guard TranslationLayerStore.shared.mayStart(app) else {
+            fail("\(app.label) is being updated. Start it again when the new version is in place.")
+            return
+        }
         if JITLess.enabled, SigningCertificate.credentials() != nil {
             progress("Preparing for JIT-less mode…")
             Task {
@@ -158,6 +162,7 @@ enum TLAppStartup {
                     progress(nil)
                     convert(app, started: started)
                 } catch {
+                    TranslationLayerStore.shared.didNotStart(app)
                     progress(nil)
                     fail(error.localizedDescription)
                 }
@@ -301,6 +306,8 @@ struct GamePage: View {
                 }
             }
 
+            if !isGeodeLauncher { GameUpdateSection(app: app) }
+
             Section("About") {
                 LabeledContent("Runs With", value: app.report?.runnerName ?? "Unknown")
                 if let st = GameStatusStore.shared.status(app.id) {
@@ -343,7 +350,7 @@ struct GamePage: View {
             Text("What \(app.label) has saved now is replaced by the backup. Back up first if you want to keep it.")
         }
         .onReceive(NotificationCenter.default.publisher(for: TLUnityUIView.huskStopPlaying)) { _ in playing = false }
-        .alert("JIT-less mode could not prepare this game", isPresented: Binding(get: { prepareFailed != nil }, set: { if !$0 { prepareFailed = nil } })) {
+        .alert("Husk could not prepare \(app.label)", isPresented: Binding(get: { prepareFailed != nil }, set: { if !$0 { prepareFailed = nil } })) {
             Button("OK", role: .cancel) { }
         } message: {
             Text(prepareFailed ?? "")
@@ -458,6 +465,9 @@ struct GamePage: View {
             }
         } else if let preparing {
             HStack(spacing: 10) { ProgressView(); Text(preparing).foregroundStyle(.secondary).lineLimit(1) }
+                .frame(maxWidth: .infinity).frame(height: 50)
+        } else if store.updating == app.id {
+            HStack(spacing: 10) { ProgressView(); Text("Updating…").foregroundStyle(.secondary) }
                 .frame(maxWidth: .infinity).frame(height: 50)
         } else if blockedBy != nil {
             BigButton(title: "Close Husk to Play", systemImage: "xmark.circle", prominent: false) { confirmQuit = true }
