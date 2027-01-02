@@ -58,8 +58,8 @@ public class GLSurfaceView extends android.view.SurfaceView implements android.v
     private final int mGeneration = sProcessGeneration;
     /** @hide */
     public static void huskProcessKilled() { sProcessGeneration++; }
-    /** @hide Husk's GL thread: one frame, unless the view is paused or its process is gone. */
-    public final void huskDrawFrame(GL10 gl) { if (paused || renderer == null || mGeneration != sProcessGeneration) return; renderer.onDrawFrame(gl); }
+    /** @hide Husk's GL thread: one frame, unless the view is paused or its process is gone (false: the renderer did not run). */
+    public final boolean huskDrawFrame(GL10 gl) { if (paused || renderer == null || mGeneration != sProcessGeneration) return false; renderer.onDrawFrame(gl); return true; }
     public void onResume() { paused = false; dirty = true; }
     public void queueEvent(Runnable r) { synchronized (queue) { queue.add(r); } husk.Native.requestRender(); }
     @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); start(); }
