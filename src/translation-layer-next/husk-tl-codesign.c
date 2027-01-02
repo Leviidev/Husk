@@ -57,6 +57,7 @@
 #include <stdint.h>
 #include <unistd.h>
 #include <time.h>
+#include <pthread.h>
 #include <sys/stat.h>
 #include <arpa/inet.h>
 #include <TargetConditionals.h>
@@ -1015,6 +1016,37 @@ bool husk_p12_info(const uint8_t *p12, size_t p12_len, const char *password,
 
 /* ------------------------------------------------------------------ Mach-O Dylib Codesigner */
 
+/* A certificate's CN for the log, which people share in bug reports: a free Apple ID's CN holds the person's email address, so
+ * only the certificate type and the 10-character ID in parentheses are kept. "iPhone Developer: jane@example.com (AB12CD34EF)"
+ * is "iPhone Developer: … (AB12CD34EF)"; a CN in any other shape is "…". The CN in the signature itself is left alone. */
+static void cn_for_log(const char *cn, char *out, size_t outlen)
+{
+    static const char ellipsis[] = "\xe2\x80\xa6"; /* U+2026 in UTF-8 */
+    const char *colon = cn ? strstr(cn, ": ") : NULL;
+    size_t n = cn ? strlen(cn) : 0;
+    const char *paren = (n >= 12 && cn[n - 1] == ')') ? cn + n - 12 : NULL;   /* "(" + 10 characters + ")" */
+    if (colon && paren && paren[0] == '(' && paren > colon + 1)
+        snprintf(out, outlen, "%.*s: %s %s", (int)(colon - cn), cn, ellipsis, paren);
+    else
+        snprintf(out, outlen, "%s", ellipsis);
+}
+
+/* The signing identity, logged once rather than once per library: again only when it (or the chain carried with it) changes. */
+static pthread_mutex_t g_identity_log_lock = PTHREAD_MUTEX_INITIALIZER;
+static char g_identity_logged[512];
+
+static void log_identity(const cert_meta *meta)
+{
+    char cn[300], line[512];
+    cn_for_log(meta->common_name, cn, sizeof(cn));
+    snprintf(line, sizeof(line), "sign: identity CN='%s' team='%s' rsa=%d chain=%d", cn, meta->team_id, (int)meta->is_rsa, g_nchain);
+    pthread_mutex_lock(&g_identity_log_lock);
+    bool fresh = strcmp(line, g_identity_logged) != 0;
+    if (fresh) snprintf(g_identity_logged, sizeof(g_identity_logged), "%s", line);
+    pthread_mutex_unlock(&g_identity_log_lock);
+    if (fresh) tl_log_line("%s", line);
+}
+
 bool husk_codesign_dylib(const char *path, const uint8_t *p12, size_t p12_len, const char *password,
                          const char *ident, char *err, size_t errlen)
 {
@@ -1086,8 +1118,7 @@ bool husk_codesign_dylib(const char *path, const uint8_t *p12, size_t p12_len, c
             return false;
         }
         ensure_wwdr_in_chain();
-        tl_log_line("sign: identity CN='%s' team='%s' rsa=%d chain=%d",
-                    meta.common_name, meta.team_id, (int)meta.is_rsa, g_nchain);
+        log_identity(&meta);
     }
 
     /* Read Mach-O dylib */
